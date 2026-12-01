@@ -28,6 +28,7 @@ export interface LauncherDeps {
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Opens a room link; defaults to navigating this tab to it. */
   open?: (url: string) => void;
+  startInBuilder?: boolean;
 }
 
 /** Lets a user start a room from a built-in preset, or load a copy of it into the builder. */
@@ -110,6 +111,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   );
   renderRecent(loadRecent(d.storage));
   choose(selected.id);
+  if (d.startInBuilder) showBuilder();
 }
 
 /** Tab buttons that show one panel at a time; the first tab is selected. */

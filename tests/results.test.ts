@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPick, currentTurn, type DraftState } from '../src/draft';
 import { draftResults, formatDuration, unmatched } from '../src/results';
+import { choiceOf } from '../src/rules';
 import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 /** Plays every step in order with the given item ids, finishing at `end`. */
@@ -137,5 +138,30 @@ describe('random picks', () => {
     const r = draftResults(withRandom(true));
 
     expect(r.teams[0].groups[0].bans).toEqual([{ id: 'map-1', name: 'map-1' }]);
+  });
+});
+
+describe('items with the same id in two pools', () => {
+  const twoPools = () =>
+    makePreset([step('A', 'pick', 'heroes'), step('B', 'pick', 'maps')], {
+      pools: {
+        heroes: { iconSize: 'small', items: [{ id: 'a', name: 'Archer', image: 'https://example.com/archer.png' }] },
+        maps: { iconSize: 'large', items: [{ id: 'a', name: 'Arena', image: 'https://example.com/arena.png' }] },
+      },
+    });
+
+  it('shows each pick with the item of its own pool', () => {
+    const r = draftResults(play(started(twoPools()), ['a', 'a']));
+
+    expect(r.steps.map((s) => s.label)).toEqual(['Archer', 'Arena']);
+  });
+
+  it('takes the image and icon size from the pool of the turn', () => {
+    const p = twoPools();
+
+    expect([choiceOf(p, { action: 'pick', target: 'heroes' }, 'a'), choiceOf(p, { action: 'ban', target: 'maps' }, 'a')]).toEqual([
+      { item: p.pools.heroes.items[0], size: 'small' },
+      { item: p.pools.maps.items[0], size: 'large' },
+    ]);
   });
 });

@@ -125,6 +125,13 @@ describe('launcher', () => {
     expect([before, (root.querySelectorAll('[role=tabpanel]')[2] as HTMLElement).hidden, ai.getAttribute('aria-selected')]).toEqual([true, false, 'true']);
   });
 
+  it('opens on the Preset builder tab for a preset link', () => {
+    const root = document.createElement('div');
+    mountLauncher(root, { groups, base: 'http://h/', newId: () => 'room1', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), startInBuilder: true });
+
+    expect([tab(root, 'Preset builder').getAttribute('aria-selected'), tab(root, 'Built-in presets').getAttribute('aria-selected')]).toEqual(['true', 'false']);
+  });
+
   it('opens the new room for the selected card instead of listing its link', () => {
     const opened: string[] = [];
     const root = mount(undefined, undefined, (url) => opened.push(url));

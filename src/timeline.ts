@@ -29,7 +29,7 @@ export function timeline(preset: Preset, state?: TimelineState, viewer: Team | n
     const entry = entries.find((e) => e.index === i);
     const status = i === current ? 'current' : i < current ? (entry ? 'done' : 'skipped') : 'upcoming';
     const who = state ? state.teams[t.team].name : `Team ${t.team}`;
-    const { item, size } = entry?.itemId ? choiceOf(preset, t.action, entry.itemId) : { item: undefined, size: 'medium' as const };
+    const { item, size } = entry?.itemId ? choiceOf(preset, t, entry.itemId) : { item: undefined, size: 'medium' as const };
     const result = !entry ? t.target : entry.itemId ? item?.name ?? entry.itemId : entry.random ? 'Random pick confirmed' : 'hidden';
     const label = `${i + 1}. ${who} ${t.action} ${t.target}${entry ? `: ${result}` : status === 'skipped' ? ' (skipped: nothing available)' : ''}${t.timer ? ` · ${t.timer}s` : ''}`;
     // A finished turn shows only its outcome; rules and timers belong to current and upcoming chips.

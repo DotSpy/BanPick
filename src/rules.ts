@@ -1,21 +1,12 @@
 import type { Entry, IconSize, Item, Preset, Team, Turn } from './model';
 import { turnsOf } from './turns';
 
-const locate = (preset: Preset, id: string) => {
-  for (const pool of Object.values(preset.pools)) {
-    const item = pool.items.find((i) => i.id === id);
-    if (item) return { item, pool };
-  }
-  return undefined;
-};
+/** Item ids are unique only within a pool. */
+export const findItem = (preset: Preset, pool: string, id: string) => preset.pools[pool]?.items.find((i) => i.id === id);
 
-export const findItem = (preset: Preset, id: string) => locate(preset, id)?.item;
-
-/** What to show for a chosen id: a tag value on a "choose" turn, otherwise a pool item. */
-export const choiceOf = (preset: Preset, action: Turn['action'], id: string): { item: Pick<Item, 'name' | 'image'> | undefined; size: IconSize } =>
-  action === 'choose' ? { item: { name: id, image: preset.tagging.images?.[id] }, size: 'medium' } : { item: findItem(preset, id), size: iconSizeOf(preset, id) };
-
-export const iconSizeOf = (preset: Preset, id: string): IconSize => locate(preset, id)?.pool.iconSize ?? 'medium';
+/** What to show for a chosen id: a tag value on a "choose" turn, otherwise an item of the turn's pool. */
+export const choiceOf = (preset: Preset, { action, target }: Pick<Turn, 'action' | 'target'>, id: string): { item: Pick<Item, 'name' | 'image'> | undefined; size: IconSize } =>
+  action === 'choose' ? { item: { name: id, image: preset.tagging.images?.[id] }, size: 'medium' } : { item: findItem(preset, target, id), size: preset.pools[target]?.iconSize ?? 'medium' };
 
 export const otherTeam = (t: Team): Team => (t === 'A' ? 'B' : 'A');
 

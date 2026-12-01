@@ -310,6 +310,8 @@ textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 40%,
 .ai-result:empty { display: none; }
 @media (max-width: 52rem) { .ai-steps { grid-template-columns: minmax(0, 1fr); } }
 .ai-panel label { display: grid; gap: var(--s-1); }
+.brief-kind { display: flex; flex-wrap: wrap; gap: var(--s-1); margin-top: var(--s-2); }
+.brief-kind button[aria-pressed='true'], .brief-kind button[aria-pressed='true']:hover:not(:disabled) { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .ai-panel textarea { width: 100%; }
 .json-error { color: var(--danger); font-weight: 600; }
 .json-error:empty { display: none; }

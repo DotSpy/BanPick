@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
-import { parseRoute, roomHash, roomLink } from '../src/route';
+import { parseRoute, presetHash, roomHash, roomLink } from '../src/route';
 import { memoryDraftStore } from './memory-store';
 import { makePreset, sideTagging, step } from './fixtures';
 
@@ -13,6 +13,10 @@ describe('route parsing', () => {
 
   it('treats anything else as a builder share code', () => {
     expect(parseRoute('#abc123')).toEqual({ kind: 'builder', code: 'abc123' });
+  });
+
+  it('parses a short preset link', () => {
+    expect([parseRoute(presetHash('p1')), parseRoute('#preset/')]).toEqual([{ kind: 'preset', presetId: 'p1' }, { kind: 'invalid', reason: 'This preset link is incomplete.' }]);
   });
 
   it('rejects an incomplete room link', () => {

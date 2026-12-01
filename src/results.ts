@@ -1,10 +1,13 @@
 import type { DraftState } from './draft';
-import type { Entry, Team, Turn } from './model';
+import type { Entry, IconSize, Team, Turn } from './model';
 import { choiceOf, visibleHistory } from './rules';
 
 export interface Choice {
   id: string;
   name: string;
+  image?: string;
+  /** Icon size of the item's pool; omitted for medium. */
+  size?: IconSize;
   /** Name of the team that picked it; set on shared results. */
   by?: string;
 }
@@ -35,11 +38,14 @@ export interface DraftResults {
   teams: [TeamResult, TeamResult];
   durationMs: number | null;
   finishedAt: number | null;
-  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string }[];
+  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string; image?: string }[];
 }
 
 const TEAMS: Team[] = ['A', 'B'];
-const choiceFor = (state: DraftState, e: Entry): Choice => ({ id: e.itemId, name: choiceOf(state.preset, e.action, e.itemId).item?.name ?? e.itemId });
+const choiceFor = (state: DraftState, e: Entry): Choice => {
+  const { item, size } = choiceOf(state.preset, e, e.itemId);
+  return { id: e.itemId, name: item?.name ?? e.itemId, ...(item?.image ? { image: item.image } : {}), ...(size !== 'medium' ? { size } : {}) };
+};
 
 /** Pools that `matches` covers: their picks are shown per map instead of in the shared card and team columns. */
 const MATCHED = new Set(['maps', 'divisions']);
@@ -101,7 +107,10 @@ export function draftResults(state: DraftState, viewer: Team | null = null): Dra
     teams: [ra, rb],
     durationMs: state.startedAt != null && state.finishedAt != null ? Math.max(0, state.finishedAt - state.startedAt) : null,
     finishedAt: state.finishedAt,
-    steps: entries.map((e) => ({ index: e.index, team: e.team, action: e.action, id: e.itemId, label: choiceFor(state, e).name })),
+    steps: entries.map((e) => {
+      const c = choiceFor(state, e);
+      return { index: e.index, team: e.team, action: e.action, id: e.itemId, label: c.name, ...(c.image ? { image: c.image } : {}) };
+    }),
   };
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePresetJson, validatePreset } from '../src/schema';
+import { extractJson, parsePresetJson, validatePreset } from '../src/schema';
 
 /** A fresh valid preset on every call. */
 const warnoLike = (): any => ({
@@ -84,6 +84,19 @@ describe('error reporting', () => {
 
   it('parses valid JSON text', () => {
     expect(parsePresetJson(JSON.stringify(warnoLike())).ok).toBe(true);
+  });
+
+  it.each([
+    ['a ```json fence', (j: string) => '```json\n' + j + '\n```'],
+    ['a bare fence', (j: string) => '```\n' + j + '\n```'],
+    ['a fence with text around it', (j: string) => 'Here is your preset:\n\n```json\n' + j + '\n```\n\nLet me know if you want changes.'],
+    ['text around unfenced JSON', (j: string) => 'Sure! ' + j + ' Hope this helps.'],
+  ])('parses JSON in %s', (_, wrap) => {
+    expect(parsePresetJson(wrap(JSON.stringify(warnoLike(), null, 2))).ok).toBe(true);
+  });
+
+  it('extracts only the JSON from an AI reply', () => {
+    expect(extractJson('Done:\r\n```json\r\n{ "a": 1 }\r\n```\r\nBye')).toBe('{ "a": 1 }');
   });
 
   it('names the failing field by path', () => {

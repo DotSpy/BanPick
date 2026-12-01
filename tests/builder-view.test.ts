@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mountBuilder } from '../src/builder/view';
 import { newPreset } from '../src/builder/edit';
 import type { Preset } from '../src/model';
+import { builtinPresets } from '../src/builtins';
 
 const mount = () => {
   const root = document.createElement('div');
   const builder = mountBuilder(root, newPreset());
   return { root, builder };
 };
+
+const saveOk = (links: { label: string; url: string }[] = []) => async () => ({ ok: true as const, links, presetId: 'p1' });
 
 const clickButton = (root: HTMLElement, label: string) =>
   [...root.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
@@ -115,7 +118,7 @@ describe('builder view', () => {
   it('saves a valid preset', () => {
     const root = document.createElement('div');
     const saved: unknown[] = [];
-    mountBuilder(root, newPreset(), async (p) => (saved.push(p), { ok: true, links: [] }));
+    mountBuilder(root, newPreset(), async (p) => (saved.push(p), { ok: true, links: [], presetId: 'p1' }));
 
     clickButton(root, 'Save');
 
@@ -124,7 +127,7 @@ describe('builder view', () => {
 
   it('does not offer saving an invalid preset', () => {
     const root = document.createElement('div');
-    mountBuilder(root, { ...newPreset(), steps: [] }, async () => ({ ok: true, links: [] }));
+    mountBuilder(root, { ...newPreset(), steps: [] }, saveOk());
 
     const save = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
 
@@ -134,12 +137,23 @@ describe('builder view', () => {
   it('shows the three seat links after a successful save', async () => {
     const root = document.createElement('div');
     const links = ['Captain A', 'Captain B', 'Spectator'].map((label) => ({ label, url: `http://x/#${label}` }));
-    mountBuilder(root, newPreset(), async () => ({ ok: true, links }));
+    mountBuilder(root, newPreset(), saveOk(links));
 
     clickButton(root, 'Save');
     await flush();
 
     expect([...root.querySelectorAll('.links input')].map((i) => (i as HTMLInputElement).value)).toEqual(links.map((l) => l.url));
+  });
+
+  it('accepts a whole AI reply pasted into the raw JSON box', async () => {
+    const { root } = mount();
+    const area = root.querySelector('textarea')!;
+
+    area.value = 'Here it is:\n```json\n' + JSON.stringify({ ...newPreset(), name: 'From AI' }) + '\n```';
+    area.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect((root.querySelector('input') as HTMLInputElement).value).toBe('From AI');
   });
 
   it('shows the reason when saving fails', async () => {
@@ -257,7 +271,7 @@ describe('pool icon size', () => {
   it('saves the chosen size into the preset', async () => {
     const root = document.createElement('div');
     const saved: Preset[] = [];
-    mountBuilder(root, newPreset(), async (pr) => (saved.push(pr), { ok: true, links: [] }));
+    mountBuilder(root, newPreset(), async (pr) => (saved.push(pr), { ok: true, links: [], presetId: 'p1' }));
     const sel = root.querySelector('[aria-label="items icon size"]') as HTMLSelectElement;
 
     sel.value = 'small';
@@ -478,7 +492,7 @@ describe('builder layout and tools', () => {
   });
 
   it('explains why Save is off when the name is empty', () => {
-    const { root } = mountWith({ ...newPreset(), name: ' ' }, async () => ({ ok: true, links: [] }));
+    const { root } = mountWith({ ...newPreset(), name: ' ' }, saveOk());
 
     const save = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Save')!;
 
@@ -486,7 +500,7 @@ describe('builder layout and tools', () => {
   });
 
   it('tracks unsaved changes and offers Create room after saving', async () => {
-    const { root } = mountWith(newPreset(), async () => ({ ok: true, links: [{ label: 'Room', url: 'http://x/#r' }] }));
+    const { root } = mountWith(newPreset(), saveOk([{ label: 'Room', url: 'http://x/#r' }]));
     clickButton(root, 'Add step');
     const unsaved = root.querySelector('.bar-note')!.textContent;
 
@@ -494,6 +508,62 @@ describe('builder layout and tools', () => {
     await flush();
 
     expect([unsaved, root.querySelector('.bar-note')!.textContent, [...root.querySelectorAll('.bar-actions button')].map((b) => b.textContent).includes('Create room')]).toEqual(['Unsaved changes', 'Saved just now', true]);
+  });
+
+  describe('Copy preset link', () => {
+    const copied: string[] = [];
+    const copy = async (root: HTMLElement) => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => void copied.push(s) }, configurable: true });
+      const before = copied.length;
+      clickButton(root, 'Copy preset link');
+      // The long link is compressed with CompressionStream, which takes more than one tick
+      await vi.waitFor(() => expect(copied.length).toBe(before + 1));
+      await flush();
+      return copied.at(-1)!;
+    };
+    const short = `${location.origin}${location.pathname}#preset/p1`;
+
+    it('gives the short link of the saved preset after Save', async () => {
+      const { root } = mountWith(newPreset(), saveOk());
+      clickButton(root, 'Save');
+      await flush();
+
+      expect(await copy(root)).toBe(short);
+    });
+
+    it('counts a saved built-in preset as saved, although validation reorders its keys', async () => {
+      const { root, b } = mountWith(newPreset(), saveOk());
+      b.set(structuredClone(builtinPresets[0].preset));
+      clickButton(root, 'Save');
+      await flush();
+
+      expect([root.querySelector('.bar-note')!.textContent, await copy(root)]).toEqual(['Saved just now', short]);
+    });
+
+    it('gives the short link for a preset opened from one', async () => {
+      const root = document.createElement('div');
+      mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+
+      expect(await copy(root)).toBe(short);
+    });
+
+    it('gives a link holding the whole preset once it differs from the saved one, and says how to get a short one', async () => {
+      const root = document.createElement('div');
+      mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+      clickButton(root, 'Add step');
+
+      const link = await copy(root);
+
+      expect([link.startsWith(`${location.origin}${location.pathname}#`) && !link.includes('#preset/'), root.querySelector('.status')!.textContent]).toEqual([true, expect.stringContaining('save first for a short link')]);
+    });
+
+    it('forgets the saved preset when another preset is loaded', async () => {
+      const root = document.createElement('div');
+      const b = mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+      b.set({ ...newPreset(), name: 'Other' });
+
+      expect(await copy(root)).not.toContain('#preset/');
+    });
   });
 
   it('resets to the last loaded version', () => {
