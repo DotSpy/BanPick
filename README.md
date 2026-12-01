@@ -48,7 +48,7 @@ The engine depends only on the `Preset` type. Nothing outside `src/warno/` knows
 ## Rules
 
 - **Steps** are expanded into single-action turns (`count: n` becomes n turns). Actions are `pick`, `ban` and `choose` (choose a tag value).
-- **Pools** have a scope. `global` (default): any pick or ban removes the item for everyone. `shared`: a ban removes the item from the opponent's options only, and a pick removes it for the picker only. `exclusive`: like `shared`, but a pick removes the item for both teams. The WARNO division rule (shared by default, exclusive for the open-exclusive preset) is expressed this way.
+- **Pools** have a scope. A ban always removes the item for both teams. `global` (default): a pick removes the item for everyone too. `shared`: a pick removes the item for the picker only. `exclusive`: a pick removes the item for both teams. The WARNO division rule (shared by default, exclusive for the open-exclusive preset) is expressed this way.
 - **Tags** are attached to items. Assignment is `chosen` (a team picks a value in a `choose` step), `fixed` (a value per seat), or `none`. With `sameTag: "forbid"` the opponent cannot choose the value already taken; with two values the opponent gets the other one automatically and their choose turn is skipped. Tags are derived from history, never stored.
 - **`restrict: "tag"`** limits a step to items carrying the tag value of the team that owns the choice. For a ban on a non-global pool that is the opponent.
 - **Timers**: `timer` seconds per turn; on timeout the selected item (or a random available one) is chosen automatically.

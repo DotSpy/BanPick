@@ -75,9 +75,7 @@ function passesRestriction(ctx: Ctx, turn: Turn, itemId: string): boolean {
 /** Whether a ban in `history` (default: the draft's own) removes the item from this turn's options. */
 export function isBanned(ctx: Ctx, turn: Turn, itemId: string, history: Entry[] = ctx.history): boolean {
   if (turn.action === 'choose') return false;
-  const scope = ctx.preset.pools[turn.target].scope ?? 'global';
-  const owner = ownerOf(ctx.preset, turn);
-  return history.some((e) => e.action === 'ban' && e.target === turn.target && e.itemId === itemId && (scope === 'global' || e.team !== owner));
+  return history.some((e) => e.action === 'ban' && e.target === turn.target && e.itemId === itemId);
 }
 
 export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
@@ -94,8 +92,7 @@ export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
   const scope = preset.pools[turn.target].scope ?? 'global';
   return !knownHistory(ctx, turn).some((e) => {
     if (e.action === 'choose' || e.target !== turn.target || e.itemId !== itemId) return false;
-    if (scope === 'global') return true;
-    if (e.action === 'ban') return e.team !== owner;
+    if (scope === 'global' || e.action === 'ban') return true;
     return scope === 'exclusive' || e.team === owner;
   });
 }

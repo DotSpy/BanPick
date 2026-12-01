@@ -41,7 +41,7 @@ describe('global pool', () => {
 describe('shared pool', () => {
   const steps = () => [step('A', 'ban', 'divisions'), step('B', 'pick', 'divisions'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions')];
 
-  it('a ban removes the item from the opponent only', () => {
+  it('a ban removes the item for the opponent', () => {
     const s = started(makePreset(steps()));
 
     applyPick(s, 'A', 'cav', 0, false);
@@ -49,12 +49,20 @@ describe('shared pool', () => {
     expect(options(s)).not.toContain('cav');
   });
 
-  it('the banning team can still pick the item it banned', () => {
+  it('a ban removes the item for the banning team too', () => {
     const s = started(makePreset(steps()));
     applyPick(s, 'A', 'cav', 0, false);
     applyPick(s, 'B', 'gd', 0, false);
 
-    expect(options(s)).toContain('cav');
+    expect([options(s), applyPick(s, 'A', 'cav', 0, false)]).toEqual([expect.not.arrayContaining(['cav']), 'Item not available']);
+  });
+
+  it('an item banned twice cannot be banned again', () => {
+    const s = started(makePreset([step('A', 'ban', 'divisions'), step('B', 'ban', 'divisions')]));
+
+    applyPick(s, 'A', 'cav', 0, false);
+
+    expect(applyPick(s, 'B', 'cav', 0, false)).toBe('Item not available');
   });
 
   it('a pick leaves the item available to the opponent (shared pool)', () => {

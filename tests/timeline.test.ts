@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { applyPick } from '../src/draft';
+import { applyCommit, applyPick } from '../src/draft';
 import { timeline } from '../src/timeline';
 import { makePreset, sideTagging, started, step } from './fixtures';
 
@@ -120,6 +120,25 @@ describe('timeline blind picks', () => {
     applyPick(s, 'B', 'map-2', 0, false);
 
     expect(chips(timeline(s.preset, s, null))[0].textContent).toContain('map-1');
+  });
+
+  it("shows the opponent's secret pick once its reveal is published", () => {
+    const s = started(makePreset([step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions', { blind: true, reveal: 'end' })]));
+    applyPick(s, 'A', 'cav', 0, false);
+    applyCommit(s, 'B', 'c1', 0, false);
+
+    s.reveals = [{ entry: 1, itemId: 'gd', salt: 'salt', at: 2 }];
+
+    expect(chips(timeline(s.preset, s, 'A'))[1].textContent).toContain('gd');
+  });
+
+  it('says a secret pick was not revealed when the draft ends without its reveal', () => {
+    const s = started(makePreset([step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions', { blind: true, reveal: 'end' })]));
+    applyPick(s, 'A', 'cav', 0, false);
+
+    applyCommit(s, 'B', 'c1', 0, false);
+
+    expect(chips(timeline(s.preset, s, 'A'))[1].textContent).toContain('not revealed');
   });
 });
 

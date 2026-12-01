@@ -41,7 +41,7 @@ export const fieldNotes: Record<string, Record<string, string>> = {
   },
   pool: {
     items: 'the choices, 1-500 items',
-    scope: '`global` = any pick or ban removes the item for everyone (default); `shared` = each team has its own copy, a pick removes it for that team only; `exclusive` = a pick removes it for both teams. In shared and exclusive pools a ban removes the item from the opponent only',
+    scope: '`global` = any pick or ban removes the item for everyone (default); `shared` = each team has its own copy, a pick removes it for that team only; `exclusive` = a pick removes it for both teams. A ban always removes the item for both teams',
     iconSize: 'size of item images everywhere (default medium)',
   },
   item: {
