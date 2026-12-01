@@ -126,7 +126,11 @@ service cloud.firestore {
         && request.resource.data.get('reveals', []).size() == 0
         && request.resource.data.preset is string
         && request.resource.data.preset.size() < 100000
-        && request.resource.data.turnTeams.size() <= 5000;
+        && request.resource.data.turnTeams.size() <= 5000
+        // A TTL policy on expireAt deletes drafts 3 months (DRAFT_TTL_MS, 92 days) after creation. The cap stops a client
+        // from creating a draft that is never deleted; update rules list their changed keys, so expireAt stays fixed.
+        && request.resource.data.expireAt is timestamp
+        && request.resource.data.expireAt <= request.time + duration.value(93, 'd');
 
       allow update: if request.auth != null && (
         // Claim an empty seat in the lobby.

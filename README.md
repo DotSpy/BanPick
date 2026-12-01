@@ -103,7 +103,7 @@ Open `#room/<roomId>/<presetRef>`: one link for everyone, with no seat in it. A 
 
 ## Example presets and emulator dev mode
 
-Built-in examples live in `src/examples/presets.json`: **Captains Mode** (A pick, B pick, A ban, B ban, fixed sides) and **Fixed sides (blind)**. For a local two-browser run, start `firebase emulators:start --only firestore,auth` (HotSpot JDK) and run Vite with `VITE_FIREBASE_EMULATORS=true` plus demo `VITE_FIREBASE_*` values. A manual two-browser run (captain A, captain B, spectator) passed 41/41 checks for seats, turn order, timers, pauses, blind reveal and spectator view.
+Built-in examples live in `src/examples/presets.json`: **Captains Mode** (A pick, B pick, A ban, B ban, fixed sides) and **Fixed sides (blind)**. For a local two-browser run, use `npm run dev` (HotSpot JDK): it starts the Firestore and Auth emulators under the offline `demo-banpick` project and runs Vite against them, so no `.env.local` is needed. Emulator data is discarded when it stops. A manual two-browser run (captain A, captain B, spectator) passed 41/41 checks for seats, turn order, timers, pauses, blind reveal and spectator view.
 
 Known limits: captains are trusted peers, so a seat owner can forge `deadline`, `confirm` or `ready` in the state, and deadlines use client clocks (same as WARNO). The UI/UX review findings are fixed: a built-in preset launcher and a links panel with the one room link, focus kept while editing, JSON and route errors shown, a "You are Captain X" line, item images, plain-language turn text, a timer that updates without re-rendering (with `aria-live` on the turn text), labelled controls, number limits, save feedback, viewport, title and hashchange handling. Re-run in two browsers: 41/41 room checks plus 6/6 builder checks. A second UI/UX pass added a design system in `src/styles.css` (colour, type, spacing tokens; 44px tap targets; visible focus ring; seat, turn-mode, selected-item and pick/ban history styling; mobile layout), an app header, a friendly error box with a back link, visible field labels, `aria-pressed` on the selected item, and a "Room created" confirmation. Unit tests: 466 (`npm test`); rules tests: 44 (`npm run test:rules`; it can also be run against already-running emulators with `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npx vitest run --config vitest.rules.config.ts`).
 
@@ -119,7 +119,8 @@ npm test        # vitest (unit and view tests, no Java needed)
 npm run build   # production build (vite build)
 npm run test:rules  # Firestore rules against the emulator (needs a HotSpot JDK 21+)
 npx tsc --noEmit
-npx vite        # builder UI
+npm run dev     # app with Firestore and Auth emulators (needs a HotSpot JDK 21+)
+npm run dev:vite  # Vite only, no Firebase (uses .env.local if present)
 ```
 
 ## Deploying to GitHub Pages
@@ -130,5 +131,6 @@ npx vite        # builder UI
 2. **Settings > Secrets and variables > Actions > Variables**: add `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` and `VITE_FIREBASE_APP_ID` with the web-app values from the Firebase console. They identify the project and are not secrets, so repository variables are fine. Without them the site builds and the builder works, but rooms and saved presets show "Firebase is not configured".
 3. In the Firebase console, **Authentication > Settings > Authorized domains**: add `dotspy.github.io`, otherwise anonymous sign-in is refused from the deployed site.
 4. Push to `master` (or run the workflow). The first run creates the `github-pages` environment.
+5. In the Firebase console, **Firestore > Time-to-live**: create a policy for collection group `drafts` on field `expireAt` (or `gcloud firestore fields ttls update expireAt --collection-group=drafts --enable-ttl --project <id>`). Each draft gets `expireAt` 3 months after it is created, and Firestore deletes it after that time, usually within a day or two. Its room link then opens a new empty lobby. Drafts created before `expireAt` existed have no such field and are kept. Deploy the site before the rules (`firebase deploy --only firestore:rules`): the new rules refuse drafts created without `expireAt`, which an older page would still send.
 
 The build sets `BASE_PATH=/BanPick/` (see `vite.config.ts`) so assets load under the project path; routing uses the URL hash, so no 404 fallback is needed. Serving from a custom domain means setting `BASE_PATH` to `/` in the workflow.

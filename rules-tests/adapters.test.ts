@@ -1,9 +1,9 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setLogLevel } from 'firebase/firestore';
+import { doc, getDoc, setLogLevel, type Timestamp } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createState } from '../src/draft';
-import { draftToDoc, type DraftDoc, type PresetDoc } from '../src/persist/docs';
+import { DRAFT_TTL_MS, draftToDoc, type DraftDoc, type PresetDoc } from '../src/persist/docs';
 import { firestorePresetStore } from '../src/persist/firestore';
 import { Room } from '../src/room/room';
 import { firestoreDraftStore } from '../src/room/firestore';
@@ -67,6 +67,16 @@ describe('firestoreDraftStore against the emulator', () => {
     store.subscribe('r', (d) => (seen = d), () => {});
     await waitFor(() => seen !== null);
     expect(seen!.ownerA).toBe('u1');
+  });
+
+  it('create stamps expireAt 3 months after the draft was created, for the TTL policy', async () => {
+    const store = firestoreDraftStore(dbFor('u1'));
+    await store.create('r', { ...newDraft(), updatedAt: 1_000 });
+
+    let seen: (DraftDoc & { expireAt?: Timestamp }) | null = null;
+    store.subscribe('r', (d) => (seen = d), () => {});
+    await waitFor(() => seen !== null);
+    expect(seen!.expireAt?.toMillis()).toBe(1_000 + DRAFT_TTL_MS);
   });
 
   it('subscribe reports null for a missing draft', async () => {
