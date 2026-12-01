@@ -1,5 +1,5 @@
-import { doc, onSnapshot, runTransaction, type Firestore } from 'firebase/firestore';
-import type { DraftDoc } from '../persist/docs';
+import { doc, onSnapshot, runTransaction, Timestamp, type Firestore } from 'firebase/firestore';
+import { DRAFT_TTL_MS, type DraftDoc } from '../persist/docs';
 import type { DraftStore } from './room';
 
 /** Firestore adapter for DraftStore: one document per draft at drafts/{id}. */
@@ -8,7 +8,8 @@ export function firestoreDraftStore(db: Firestore): DraftStore {
   return {
     create: (id, data) =>
       runTransaction(db, async (tx) => {
-        if (!(await tx.get(ref(id))).exists()) tx.set(ref(id), data);
+        // TTL policies need a Timestamp field, and rules keep it unchanged after creation
+        if (!(await tx.get(ref(id))).exists()) tx.set(ref(id), { ...data, expireAt: Timestamp.fromMillis(data.updatedAt + DRAFT_TTL_MS) });
       }),
     subscribe: (id, onDoc, onError) =>
       onSnapshot(ref(id), (snap) => onDoc(snap.exists() ? (snap.data() as DraftDoc) : null), onError),

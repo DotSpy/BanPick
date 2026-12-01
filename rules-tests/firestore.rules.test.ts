@@ -1,10 +1,10 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, setLogLevel, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, setLogLevel, Timestamp, updateDoc } from 'firebase/firestore';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { createState } from '../src/draft';
-import { draftToDoc } from '../src/persist/docs';
+import { DRAFT_TTL_MS, draftToDoc } from '../src/persist/docs';
 import { makePreset, step } from '../tests/fixtures';
 
 let env: RulesTestEnvironment;
@@ -25,7 +25,8 @@ const anon = () => env.unauthenticatedContext().firestore();
 const seed = (path: string, data: object) =>
   env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), data));
 
-const baseDraft = () => draftToDoc(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0), 0);
+const inDays = (days: number) => Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000);
+const baseDraft = () => ({ ...draftToDoc(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0), 0), expireAt: Timestamp.fromMillis(Date.now() + DRAFT_TTL_MS) });
 const lobbyDraft = (seats: { ownerA?: string | null; ownerB?: string | null } = {}) => ({ ...baseDraft(), ...seats });
 const draftingDraft = (over: object = {}) => ({
   ...baseDraft(),
@@ -527,6 +528,26 @@ describe('rules: drafts, creation', () => {
 
   it('refuses creating a draft with an oversized preset', async () => {
     await assertFails(setDoc(draftRef(as('u1')), { ...turnDraft(), phase: 'lobby', preset: 'x'.repeat(100_000) }));
+  });
+
+  it('refuses creating a draft without expireAt, which the TTL policy needs to delete it', async () => {
+    const { expireAt: _, ...draft } = lobbyDraft();
+
+    await assertFails(setDoc(draftRef(as('u1')), draft));
+  });
+
+  it('refuses an expireAt that is not a timestamp', async () => {
+    await assertFails(setDoc(draftRef(as('u1')), { ...lobbyDraft(), expireAt: Date.now() + DRAFT_TTL_MS }));
+  });
+
+  it('refuses an expireAt more than 3 months away', async () => {
+    await assertFails(setDoc(draftRef(as('u1')), { ...lobbyDraft(), expireAt: inDays(100) }));
+  });
+
+  it('refuses moving expireAt later', async () => {
+    await seed('drafts/r', lobbyDraft());
+
+    await assertFails(updateDoc(draftRef(as('u1')), { ownerA: 'u1', state: 's', updatedAt: 1, expireAt: inDays(93) }));
   });
 });
 
