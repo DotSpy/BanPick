@@ -1,4 +1,4 @@
-// `npm run dev:emulators`: starts the Firestore and Auth emulators and runs Vite against them.
+// `npm run dev`: starts the Firestore and Auth emulators and runs Vite against them
 // The demo-* project id keeps Firebase fully offline; no real project or .env.local is needed.
 import { spawn } from 'node:child_process';
 
