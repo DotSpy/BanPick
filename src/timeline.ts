@@ -1,6 +1,6 @@
 import { h } from './dom';
 import { itemIcon } from './icon';
-import type { Entry, Preset, Team } from './model';
+import type { Entry, Preset, Reveal, Team } from './model';
 import { choiceOf, visibleHistory } from './rules';
 import { turnsOf } from './turns';
 
@@ -9,6 +9,7 @@ export interface TimelineState {
   phase: 'lobby' | 'drafting' | 'done';
   turnIndex: number;
   history: Entry[];
+  reveals?: Reveal[];
   teams: Record<Team, { name: string }>;
   pausing?: boolean;
   confirm?: Record<Team, boolean> | null;
@@ -24,7 +25,7 @@ export function timeline(preset: Preset, state?: TimelineState, viewer: Team | n
   const turns = turnsOf(preset);
   const current = !state ? -1 : state.phase === 'drafting' ? state.turnIndex : state.phase === 'done' ? turns.length : -1;
   const turn = state && state.phase === 'drafting' ? turns[state.turnIndex] ?? null : null;
-  const entries = state ? visibleHistory({ preset, history: state.history }, turn, viewer) : [];
+  const entries = state ? visibleHistory({ preset, history: state.history, reveals: state.reveals }, turn, viewer) : [];
   const chips = turns.flatMap((t, i) => {
     const entry = entries.find((e) => e.index === i);
     const status = i === current ? 'current' : i < current ? (entry ? 'done' : 'skipped') : 'upcoming';
