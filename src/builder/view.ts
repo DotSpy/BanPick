@@ -173,7 +173,8 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
       'li', {
         className: 'row step',
         draggable: true,
-        onpointerdown: (e: Event) => ((e.currentTarget as HTMLElement).draggable = !(e.target as HTMLElement).closest(NO_DRAG)),
+        // Keep the block body since returning false from an on* handler cancels the press on fields
+        onpointerdown: (e: Event) => { (e.currentTarget as HTMLElement).draggable = !(e.target as HTMLElement).closest(NO_DRAG); },
         ondragstart: (e: DragEvent) => liftStep(e, i),
         ondragend: endDrag,
         ondragover: (e: DragEvent) => overStep(e, i),
