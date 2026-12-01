@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPick, currentTurn, verifyState } from '../src/draft';
+import { applyCommit, applyPick, currentTurn, verifyState, type DraftState } from '../src/draft';
 import type { Step } from '../src/model';
 import { visibleHistory } from '../src/rules';
 import { makePreset, started, step } from './fixtures';
@@ -99,5 +99,81 @@ describe('blind pick storage', () => {
     applyPick(s, 'A', 'map-1', 0, false);
 
     expect(verifyState(s)).toBeNull();
+  });
+});
+
+describe('secret blind picks', () => {
+  /** A picks a division in secret (revealed after step 1), B bans a division, A picks again. */
+  const secret = () => started(makePreset([step('A', 'pick', 'divisions', { blind: true, reveal: 1 }), step('B', 'ban', 'divisions'), step('A', 'pick', 'divisions')]));
+  const reveal = (s: DraftState, entry: number, itemId: string, at: number) => (s.reveals = [...(s.reveals ?? []), { entry, itemId, salt: 'salt', at }]);
+
+  it('records only the commitment', () => {
+    const s = secret();
+
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    expect(s.history[0]).toEqual({ index: 0, team: 'A', action: 'pick', target: 'divisions', itemId: '', commit: 'c1', auto: false });
+  });
+
+  it('refuses to keep a pick secret on a step that is not blind', () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    expect(applyCommit(s, 'B', 'c2', 0, false)).toBe('Only a blind pick can be kept secret');
+  });
+
+  it('does not limit the opponent while hidden', () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    expect(applyPick(s, 'B', 'cav', 0, false)).toBeNull();
+  });
+
+  it('shows a revealed pick to the opponent once its reveal step is over', () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+    applyPick(s, 'B', 'gd', 0, false);
+
+    reveal(s, 0, 'cav', 2);
+
+    expect(visibleHistory(s, currentTurn(s), 'B')[0].itemId).toBe('cav');
+  });
+
+  it('accepts a draft whose secret pick is not revealed yet', () => {
+    const s = secret();
+
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    expect(verifyState(s)).toBeNull();
+  });
+
+  it('keeps a ban made while the pick was hidden legal after the reveal', () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+    applyPick(s, 'B', 'cav', 0, false);
+
+    reveal(s, 0, 'cav', 2);
+
+    expect(verifyState(s)).toBeNull();
+  });
+
+  it("catches a revealed pick that repeats its own team's later pick", () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+    applyPick(s, 'B', 'gd', 0, false);
+    applyPick(s, 'A', 'cav', 0, false);
+
+    reveal(s, 0, 'cav', 3);
+
+    expect(verifyState(s)).toMatch(/Entry 3 is illegal/);
+  });
+
+  it('catches a revealed item that was never an option', () => {
+    const s = secret();
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    reveal(s, 0, 'map-1', 1);
+
+    expect(verifyState(s)).toMatch(/Entry 1 is illegal/);
   });
 });

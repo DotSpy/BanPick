@@ -14,6 +14,8 @@ export interface RoomPort {
   role: Team | 'spec';
   notice: string | null;
   integrity: string | null;
+  /** The acting team's pending choice, which on a secret turn exists only in the picker's browser. */
+  readonly selection: DraftState['selection'];
   subscribe(fn: () => void): () => void;
   act(itemId: string): Promise<void>;
   random(): Promise<void>;
@@ -232,11 +234,12 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const options = filterIds(s.preset, turn, shown, filter);
       const refocus = document.activeElement === search;
       if (tabs.length || shown.length > SEARCH_FROM) body.push(filterBar(tabs));
-      const tiles = options.map((id) => itemButton(s, turn, id, !myTurn, s.selection?.team === viewer && s.selection?.itemId === id && !s.selection.random, () => void room.select(id)));
-      if (turn.random) tiles.push(randomTile(!!(s.selection?.team === viewer && s.selection?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
+      const sel = room.selection;
+      const tiles = options.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id)));
+      if (turn.random) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
       body.push(h('div', { className: shown.length <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles));
       if (!options.length) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));
-      if (myTurn && s.selection) body.push(btn(s.selection.random ? 'Confirm random pick' : `Confirm ${nameOf(s, turn, s.selection.itemId)}`, () => void room.act(s.selection!.itemId), { className: `commit ${turn.action}` }));
+      if (myTurn && sel) body.push(btn(sel.random ? 'Confirm random pick' : `Confirm ${nameOf(s, turn, sel.itemId)}`, () => void room.act(sel.itemId), { className: `commit ${turn.action}` }));
       afterRender = () => refocus && search.focus();
     } else if (!inLobby) {
       body.push(...finishedView(s, viewer));
@@ -246,7 +249,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const li = h('li', { className: `${e.action} team-${e.team}` },
         `${s.teams[e.team].name}: ${e.action} `,
         e.itemId ? icon(s, e, e.itemId) : e.random ? '\u{1F3B2} ' : '',
-        `${e.itemId ? nameOf(s, e, e.itemId) : e.random ? 'Random pick confirmed' : '(hidden)'}${e.random && e.itemId ? ' \u{1F3B2}' : ''}${e.auto ? ' (auto)' : ''}`);
+        `${e.itemId ? nameOf(s, e, e.itemId) : e.random ? 'Random pick confirmed' : s.phase === 'done' ? '(not revealed)' : '(hidden)'}${e.random && e.itemId ? ' \u{1F3B2}' : ''}${e.auto ? ' (auto)' : ''}`);
       li.dataset.step = String(e.index + 1);
       return li;
     }));

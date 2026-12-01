@@ -59,7 +59,7 @@ export const fieldNotes: Record<string, Record<string, string>> = {
     timer: 'seconds per turn (1-3600); when it runs out a turn is resolved automatically; omit for no timer',
     pause: 'before each turn: `"ready"` waits for both captains, or a number of seconds (1-3600)',
     restrict: '`"tag"` limits the choices to items whose tag matches the tag value of the team the turn belongs to (the opponent for a ban on a shared or exclusive pool, but the banning team itself on a global pool); needs tagging assignment `fixed` or `chosen`',
-    blind: 'pick only: the choice stays hidden from the opponent until `reveal`',
+    blind: 'pick only, and only on a `shared` pool: the choice stays secret from the opponent until `reveal`',
     reveal: 'only with blind: `"end"` (default) or the index of a later step after which the choice is shown',
     random: 'pick and ban only: the acting captain gets a Random tile that resolves the turn with a random available item',
   },
@@ -73,7 +73,7 @@ const rules = [
   'Item ids are unique inside a pool. Image URLs (items and `tagging.images`) must be https://.',
   'When `tagging.assignment` is not `none`, `tag` and `values` are required; values are unique. For `fixed`, `seats` is required and both seats must be in `values` (different values if `sameTag` is `forbid`).',
   '`restrict: "tag"` is not allowed when assignment is `none`; with `chosen` an earlier `choose` step must already have set the tag.',
-  '`blind` is only for `pick`; `reveal` is only allowed with `blind` and a numeric `reveal` must point to a later step.',
+  '`blind` is only for `pick` on a `shared` pool; `reveal` is only allowed with `blind` and a numeric `reveal` must point to a later step.',
   'On items, the value under the `tagging.tag` key must be listed in `tagging.values`; other tag keys are free. Keys of `tagging.images` must be listed in `tagging.values`.',
 ];
 

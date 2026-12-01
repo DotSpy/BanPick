@@ -74,6 +74,8 @@ export interface Turn {
   random?: boolean;
   /** Index of the preset step this turn came from. */
   step: number;
+  /** Position of this turn in the expanded order. */
+  index: number;
 }
 
 export interface Entry {
@@ -88,4 +90,15 @@ export interface Entry {
   random?: boolean;
   /** Uid of the browser that committed a manual pick. Auto-picks have none. */
   by?: string;
+  /** Secret blind pick: `itemId` stays empty and this is `commitOf(itemId, salt)` until a Reveal discloses the item. */
+  commit?: string;
+}
+
+/** Discloses the secret pick at `history[entry]`. */
+export interface Reveal {
+  entry: number;
+  itemId: string;
+  salt: string;
+  /** Turn index when it was published; until then the pick did not limit the opponent's options. */
+  at: number;
 }

@@ -7,7 +7,7 @@ const warnoLike = (): any => ({
   name: 'WARNO 1v1',
   tagging: { assignment: 'chosen', tag: 'side', values: ['nato', 'pact'], sameTag: 'forbid' },
   pools: {
-    maps: { items: [{ id: 'm1', name: 'Hill', image: 'https://x.test/a.png' }, { id: 'm2', name: 'Lake' }, { id: 'm3', name: 'Town' }] },
+    maps: { scope: 'shared', items: [{ id: 'm1', name: 'Hill', image: 'https://x.test/a.png' }, { id: 'm2', name: 'Lake' }, { id: 'm3', name: 'Town' }] },
     divisions: { scope: 'shared', items: [{ id: 'cav', name: '1 CAV', tags: { side: 'nato' } }, { id: 'gd', name: 'GD', tags: { side: 'pact' } }] },
   },
   steps: [
@@ -238,6 +238,10 @@ describe('step rules', () => {
 
   it('blind is only allowed on pick', () => {
     expect(errorPaths((p) => (p.steps[1].blind = true))).toContain('steps[1].blind');
+  });
+
+  it.each(['global', 'exclusive', undefined])('blind needs a shared pool, not %s', (scope) => {
+    expect(errorPaths((p) => (p.pools.maps.scope = scope))).toContain('steps[2].blind');
   });
 
   it('reveal needs blind', () => {

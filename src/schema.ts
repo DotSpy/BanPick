@@ -120,6 +120,9 @@ export const presetSchema = z
           else if (t.assignment === 'chosen' && !tagsKnown(chosenBy, t)) bad(at('restrict'), 'needs the tag to be chosen by an earlier "choose" step');
         }
         if (s.blind && s.action !== 'pick') bad(at('blind'), 'only allowed on "pick"');
+        else if (s.blind && s.pool && p.pools[s.pool] && p.pools[s.pool].scope !== 'shared') {
+          bad(at('blind'), 'only allowed on a "shared" pool: a secret pick cannot stop the opponent taking the same item');
+        }
       }
       if (s.reveal !== undefined) {
         if (!s.blind) bad(at('reveal'), 'only allowed when blind is true');

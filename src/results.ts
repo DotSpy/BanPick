@@ -43,6 +43,7 @@ export interface DraftResults {
 
 const TEAMS: Team[] = ['A', 'B'];
 const choiceFor = (state: DraftState, e: Entry): Choice => {
+  if (!e.itemId) return { id: '', name: 'Not revealed' };
   const { item, size } = choiceOf(state.preset, e, e.itemId);
   return { id: e.itemId, name: item?.name ?? e.itemId, ...(item?.image ? { image: item.image } : {}), ...(size !== 'medium' ? { size } : {}) };
 };
@@ -78,7 +79,8 @@ export function unmatched(r: DraftResults): Pick<DraftResults, 'shared' | 'teams
 
 /** Plain data for a finished draft; the text, card and image outputs all render from this one shape. */
 export function draftResults(state: DraftState, viewer: Team | null = null): DraftResults {
-  const entries = visibleHistory(state, null, viewer).filter((e) => e.itemId);
+  // A secret pick that was never revealed still counts, shown as "Not revealed"
+  const entries = visibleHistory(state, null, viewer).filter((e) => e.itemId || e.commit);
   const targetsOf = (team: Team) => new Set(entries.filter((e) => e.team === team && e.action === 'pick').map((e) => e.target));
   const [a, b] = [targetsOf('A'), targetsOf('B')];
   const sharedTargets = new Set([...a, ...b].filter((t) => !(a.has(t) && b.has(t))));

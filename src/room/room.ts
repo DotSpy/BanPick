@@ -1,8 +1,10 @@
+import { commitOf, newSalt } from '../blind';
 import {
-  applyPick, autoChoice, confirmNext, createState, currentTurn, resumeFromPause, selectRandom, setReady, setSelection,
+  applyCommit, applyPick, autoChoice, confirmNext, createState, currentTurn, resumeFromPause, selectRandom, setReady, setSelection,
   type DraftState,
 } from '../draft';
-import type { Preset, Team } from '../model';
+import type { Preset, Team, Turn } from '../model';
+import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
 import { decideClaim, freeSeat, renameSeat } from './claim';
@@ -36,7 +38,21 @@ export interface RoomDeps {
   now(): number;
   /** Waits between retries; defaults to a real timer. */
   sleep?(ms: number): Promise<void>;
+  /** Keeps this browser's secret blind picks until they are revealed; defaults to localStorage. */
+  secrets?: Pick<Storage, 'getItem' | 'setItem'>;
 }
+
+type Secret = { itemId: string; salt: string };
+type Pending = NonNullable<DraftState['selection']>;
+
+const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
+  const m = new Map<string, string>();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
+};
+
+const isSecretTurn = (turn: Turn | null | undefined): turn is Turn => !!turn?.blind && turn.action === 'pick';
+const pickRandom = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)];
+const OUT_OF_DATE = 'The draft moved on; try again';
 
 /** One browser's view of one draft: claims a seat, applies this user's actions and advances overdue timers. */
 export class Room {
@@ -50,8 +66,23 @@ export class Room {
   private ticking = false;
   private disposed = false;
   private retries = 0;
+  /** On a secret turn the pending choice stays in this browser; the shared draft would leak it. */
+  private secretSelection: (Pending & { turnIndex: number }) | null = null;
+  private revealing = new Set<number>();
+  private readonly secrets: Pick<Storage, 'getItem' | 'setItem'>;
 
-  constructor(private d: RoomDeps) {}
+  constructor(private d: RoomDeps) {
+    this.secrets = d.secrets ?? (typeof localStorage === 'undefined' ? memoryStorage() : localStorage);
+  }
+
+  /** The acting team's pending choice: from the shared draft, or kept in this browser on a secret turn. */
+  get selection(): Pending | null {
+    const s = this.state;
+    if (!s) return null;
+    if (!isSecretTurn(currentTurn(s))) return s.selection ?? null;
+    const sel = this.secretSelection;
+    return sel && sel.turnIndex === s.turnIndex ? { team: sel.team, itemId: sel.itemId, ...(sel.random ? { random: true } : {}) } : null;
+  }
 
   subscribe(fn: () => void) {
     this.listeners.add(fn);
@@ -76,11 +107,19 @@ export class Room {
   claim(team: Team, name = '') {
     return this.mutateAndEmit((s) => decideClaim(s, this.d.uid, team, name).refusal);
   }
-  act(itemId: string) {
-    return this.commit((s, team, now) => applyPick(s, team, itemId, now, false, s.selection?.itemId === itemId && !!s.selection.random));
+  async act(itemId: string) {
+    const record = await this.recorder(itemId, false);
+    return this.commit((st, team, now) => record(st, team, now));
   }
   random() {
-    return this.seated((s, team) => selectRandom(s, team));
+    const s = this.state;
+    const turn = s && currentTurn(s);
+    if (s && isSecretTurn(turn) && this.role === turn.team) {
+      if (!turn.random) return this.say('Random is not enabled for this step');
+      const options = availableList(s, turn);
+      return options.length ? this.selectSecret(s, turn, pickRandom(options), true) : this.say('Nothing available');
+    }
+    return this.seated((st, team) => (isSecretTurn(currentTurn(st)) ? OUT_OF_DATE : selectRandom(st, team)));
   }
   private commit(apply: (s: DraftState, team: Team, now: number) => string | null) {
     return this.seated((s, team, now) => {
@@ -90,7 +129,77 @@ export class Room {
     });
   }
   select(itemId: string | null) {
-    return this.seated((s, team) => setSelection(s, team, itemId));
+    const s = this.state;
+    const turn = s && currentTurn(s);
+    if (s && isSecretTurn(turn) && this.role === turn.team) return this.selectSecret(s, turn, itemId, false);
+    return this.seated((st, team) => (isSecretTurn(currentTurn(st)) ? OUT_OF_DATE : setSelection(st, team, itemId)));
+  }
+
+  private selectSecret(s: DraftState, turn: Turn, itemId: string | null, random: boolean) {
+    if (itemId !== null && !isAvailable(s, turn, itemId)) return this.say('Item not available');
+    this.secretSelection = itemId === null ? null : { team: turn.team, itemId, turnIndex: s.turnIndex, ...(random ? { random } : {}) };
+    return this.say(null);
+  }
+
+  /**
+   * Builds the change that records `itemId`. The commitment is hashed up front, because the change runs synchronously inside the
+   * transaction; it decides there, on the stored state, whether the turn is secret, so a stale local view cannot publish a blind pick.
+   * A secret pick is checked against this team's own secret picks, and its item and salt are stored in this browser before the write.
+   */
+  private async recorder(itemId: string, auto: boolean) {
+    const salt = newSalt();
+    const commit = await commitOf(itemId, salt);
+    return (st: DraftState, team: Team, now: number): string | null => {
+      const turn = currentTurn(st);
+      if (!isSecretTurn(turn)) return applyPick(st, team, itemId, now, auto, st.selection?.itemId === itemId && !!st.selection.random);
+      if (turn.team === team && !isAvailable(this.withSecrets(st, team), turn, itemId)) return 'Item not available';
+      this.secrets.setItem(this.secretKey(st.turnIndex), JSON.stringify({ itemId, salt } satisfies Secret));
+      const err = applyCommit(st, team, commit, now, auto);
+      if (!err) this.secretSelection = null;
+      return err;
+    };
+  }
+
+  private secretKey = (turnIndex: number) => `banpick-blind:${this.d.roomId}:${turnIndex}`;
+
+  private secretFor(turnIndex: number): Secret | null {
+    try {
+      return JSON.parse(this.secrets.getItem(this.secretKey(turnIndex)) ?? 'null');
+    } catch {
+      return null;
+    }
+  }
+
+  /** Fills in this team's own secret picks, for this browser only: it shows them and keeps the team from repeating one. */
+  private withSecrets(s: DraftState, role: Role): DraftState {
+    if (role === 'spec') return s;
+    return { ...s, history: s.history.map((e) => (e.commit && !e.itemId && e.team === role ? { ...e, itemId: this.secretFor(e.index)?.itemId ?? '' } : e)) };
+  }
+
+  /** Publishes this team's secret picks whose reveal point has passed. */
+  private publishReveals(s: DraftState, role: Role) {
+    if (role === 'spec') return;
+    const current = currentTurn(s);
+    s.history.forEach((e, position) => {
+      if (!e.commit || e.team !== role || this.revealing.has(position) || s.reveals?.some((r) => r.entry === position) || !isRevealed(s, e, current)) return;
+      const secret = this.secretFor(e.index);
+      if (!secret) return;
+      this.revealing.add(position);
+      void this.mutate((st) => {
+        if (st.reveals?.some((r) => r.entry === position)) return 'Already revealed';
+        st.reveals = [...(st.reveals ?? []), { entry: position, itemId: secret.itemId, salt: secret.salt, at: st.turnIndex }];
+        return null;
+      }).then((refusal) => {
+        if (refusal) this.revealing.delete(position);
+      });
+    });
+  }
+
+  /** Shows `notice` (or clears it) without writing anything. */
+  private say(notice: string | null) {
+    this.notice = notice;
+    this.emit();
+    return Promise.resolve();
   }
   setReady(ready: boolean) {
     return this.seated((s, team, now) => setReady(s, team, ready, now));
@@ -116,6 +225,22 @@ export class Room {
   async tick() {
     const s = this.state;
     if (!s || this.ticking || s.phase !== 'drafting' || !s.deadline || s.confirm || this.d.now() < s.deadline) return;
+    const turn = currentTurn(s);
+    if (isSecretTurn(turn) && !s.pausing) {
+      // Only the picker's browser knows its earlier secret picks, so only it can choose a legal item when time runs out
+      if (this.role !== turn.team) return;
+      const sel = this.selection;
+      const itemId = sel && isAvailable(s, turn, sel.itemId) ? sel.itemId : pickRandom(availableList(s, turn));
+      if (!itemId) return;
+      this.ticking = true;
+      try {
+        const record = await this.recorder(itemId, true);
+        this.say(await this.mutate((st, now) => (st.deadline === null || now < st.deadline ? 'not due' : record(st, turn.team, now))));
+      } finally {
+        this.ticking = false;
+      }
+      return;
+    }
     this.ticking = true;
     try {
       await this.mutate((st, now) => {
@@ -183,9 +308,10 @@ export class Room {
     this.retries = 0;
     const loaded = doc ? draftFromDoc(doc) : null;
     if (loaded?.ok) {
-      this.state = loaded.value;
-      this.integrity = null;
       this.role = (['A', 'B'] as Team[]).find((t) => loaded.value.teams[t].owner === this.d.uid) ?? 'spec';
+      this.state = this.withSecrets(loaded.value, this.role);
+      this.integrity = null;
+      this.publishReveals(loaded.value, this.role);
     } else {
       this.integrity = loaded ? loaded.error : 'Draft not found';
     }

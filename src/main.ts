@@ -27,7 +27,7 @@ async function resolvePreset(ref: string): Promise<Preset | string> {
   const builtin = builtinPresets.find((b) => `builtin-${b.id}` === ref);
   if (builtin) return builtin.preset;
   if (!db) return 'Firebase is not configured';
-  const r = await loadPreset(firestorePresetStore(db), ref);
+  const r = await loadPreset(firestorePresetStore(db, currentUid), ref);
   return r.ok ? r.value : `Could not load preset "${ref}". Check the link, or ask the host for a new one. (${r.error})`;
 }
 
@@ -60,7 +60,7 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
   const onSave = firestore
     ? async (p: Preset): Promise<SaveResult> => {
         const session = { uid: await currentUid(), now: Date.now, newId: shortId };
-        const r = await savePreset(firestorePresetStore(firestore), session, p);
+        const r = await savePreset(firestorePresetStore(firestore, currentUid), session, p);
         return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)], presetId: r.value } : { ok: false, error: r.error };
       }
     : undefined;

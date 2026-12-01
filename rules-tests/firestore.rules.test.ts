@@ -1,5 +1,6 @@
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, deleteDoc, doc, getDoc, getDocs, setDoc, setLogLevel, updateDoc } from 'firebase/firestore';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { createState } from '../src/draft';
@@ -445,7 +446,77 @@ describe('rules: drafts, confirmations', () => {
   });
 });
 
+describe('rules: drafts, secret blind picks', () => {
+  const salt = 'a'.repeat(32);
+  const commit = createHash('sha256').update(`map-1:${salt}`).digest('hex');
+  const secret = entry({ itemId: '', commit });
+  const reveal = (over: object = {}) => ({ entry: 0, itemId: 'map-1', salt, at: 1, ...over });
+  const committed = (over: object = {}) => afterFirst({ history: [secret], ...over });
+  const publish = (uid: string, r: object[]) => updateDoc(draftRef(as(uid)), { reveals: r, updatedAt: 3 });
+
+  it('lets the acting seat record a secret pick without its item', async () => {
+    await seed('drafts/r', turnDraft());
+
+    await assertSucceeds(updateDoc(draftRef(as('ua')), record(secret)));
+  });
+
+  it.each([
+    ['names its item', entry({ commit })],
+    ['has a malformed commit', entry({ itemId: '', commit: 'abc' })],
+  ])('refuses a secret pick that %s', async (_, e) => {
+    await seed('drafts/r', turnDraft());
+
+    await assertFails(updateDoc(draftRef(as('ua')), record(e)));
+  });
+
+  it('lets the picker reveal its pick with the matching item and salt', async () => {
+    await seed('drafts/r', committed());
+
+    await assertSucceeds(publish('ua', [reveal()]));
+  });
+
+  it.each([
+    ['names another item', 'ua', reveal({ itemId: 'map-2' })],
+    ['uses another salt', 'ua', reveal({ salt: 'b'.repeat(32) })],
+    ['is stamped with another turn', 'ua', reveal({ at: 0 })],
+    ['is written by the opponent', 'ub', reveal()],
+    ['points past the history', 'ua', reveal({ entry: 1 })],
+  ])('refuses a reveal that %s', async (_, uid, r) => {
+    await seed('drafts/r', committed());
+
+    await assertFails(publish(uid, [r]));
+  });
+
+  it('refuses revealing an entry that has no commit', async () => {
+    await seed('drafts/r', afterFirst());
+
+    await assertFails(publish('ua', [reveal()]));
+  });
+
+  it('refuses rewriting a published reveal', async () => {
+    await seed('drafts/r', committed({ reveals: [reveal()] }));
+
+    await assertFails(publish('ua', [reveal({ itemId: 'map-2' })]));
+  });
+
+  it('refuses a reveal written together with a move', async () => {
+    await seed('drafts/r', committed());
+
+    await assertFails(updateDoc(draftRef(as('ua')), { reveals: [reveal()], history: [secret, entry({ index: 1, team: 'B' })], turnIndex: 2, updatedAt: 3 }));
+  });
+
+  it('refuses a reveal in the lobby', async () => {
+    await seed('drafts/r', committed({ phase: 'lobby' }));
+
+    await assertFails(publish('ua', [reveal()]));
+  });
+});
+
 describe('rules: drafts, creation', () => {
+  it('refuses creating a draft that already has reveals', async () => {
+    await assertFails(setDoc(draftRef(as('u1')), { ...lobbyDraft(), reveals: [{ entry: 0, itemId: 'x', salt: 'a'.repeat(32), at: 0 }] }));
+  });
+
   it('refuses creating a draft that already has history', async () => {
     await assertFails(setDoc(draftRef(as('u1')), { ...turnDraft(), phase: 'lobby', history: [entry()] }));
   });

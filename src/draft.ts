@@ -1,5 +1,5 @@
-import type { Entry, Preset, Team, Turn } from './model';
-import { availableList, isAvailable } from './rules';
+import type { Entry, Preset, Reveal, Team, Turn } from './model';
+import { availableList, isAvailable, resolvedHistory } from './rules';
 import { turnsOf } from './turns';
 
 export interface TeamInfo {
@@ -25,6 +25,7 @@ export interface DraftState {
   /** The item the acting team has clicked but not confirmed; used as the pick if the timer runs out. */
   selection?: { team: Team; itemId: string; random?: boolean } | null;
   history: Entry[];
+  reveals?: Reveal[];
   teams: Record<Team, TeamInfo>;
   spectators: number;
   serverNow: number;
@@ -114,13 +115,28 @@ export function setReady(state: DraftState, team: Team, ready: boolean, now: num
 }
 
 /** Rejects a pick that is not legal right now; shared by applyPick and setSelection. */
-function checkTurn(state: DraftState, team: Team, itemId: string): string | null {
+function checkMove(state: DraftState, team: Team): string | null {
   const turn = currentTurn(state);
   if (!turn) return 'Draft is not running';
   if (state.pausing) return 'Paused before this step';
   if (state.confirm) return 'Paused: both captains must confirm first';
   if (turn.team !== team) return 'Not your turn';
-  if (!isAvailable(state, turn, itemId)) return 'Item not available';
+  return null;
+}
+
+function checkTurn(state: DraftState, team: Team, itemId: string): string | null {
+  return checkMove(state, team) ?? (isAvailable(state, currentTurn(state)!, itemId) ? null : 'Item not available');
+}
+
+/** Records a blind pick as a commitment. Its legality is checked when it is revealed. */
+export function applyCommit(state: DraftState, team: Team, commit: string, now: number, auto: boolean): string | null {
+  const err = checkMove(state, team);
+  if (err) return err;
+  const t = currentTurn(state)!;
+  if (!t.blind) return 'Only a blind pick can be kept secret';
+  state.history.push({ index: state.turnIndex, team, action: t.action, target: t.target, itemId: '', commit, auto });
+  state.selection = null;
+  goto(state, state.turnIndex + 1, now, true);
   return null;
 }
 
@@ -141,8 +157,9 @@ export function verifyState(state: DraftState): string | null {
     fresh.teams[t].connected = true;
     fresh.teams[t].ready = true;
   }
+  fresh.reveals = state.reveals;
   goto(fresh, 0, 0);
-  for (const e of state.history) {
+  for (const [position, e] of state.history.entries()) {
     if (fresh.pausing) resumeFromPause(fresh, 0);
     if (fresh.confirm) {
       confirmNext(fresh, 'A', 0);
@@ -159,8 +176,11 @@ export function verifyState(state: DraftState): string | null {
       return `${state.teams[e.team].name} "${e.action} ${e.target}" at step ${e.index + 1} was not requested by its seat owner`;
     }
     if (e.random && !turn.random) return `Entry ${e.index + 1} is marked random but the step does not allow it`;
-    const err = applyPick(fresh, e.team, e.itemId, 0, e.auto, e.random);
+    if (e.commit && !turn.blind) return `Entry ${e.index + 1} is secret but its step is not blind`;
+    const revealed = e.commit ? state.reveals?.find((r) => r.entry === position)?.itemId : e.itemId;
+    const err = revealed === undefined ? applyCommit(fresh, e.team, e.commit!, 0, e.auto) : applyPick(fresh, e.team, revealed, 0, e.auto, e.random);
     if (err) return `Entry ${e.index + 1} is illegal: ${err}`;
+    if (e.commit) fresh.history[position].commit = e.commit;
   }
   if (state.phase === 'lobby' && (state.history.length > 0 || state.turnIndex !== 0)) return 'A draft in the lobby cannot have history';
   if (state.phase !== 'lobby' && (fresh.turnIndex !== state.turnIndex || fresh.phase !== state.phase)) {
@@ -171,7 +191,7 @@ export function verifyState(state: DraftState): string | null {
 
 /** Short fingerprint of the picks and bans; both captains should see the same value for a finished draft. */
 export async function fingerprint(state: DraftState): Promise<string> {
-  const data = new TextEncoder().encode(state.history.map((e) => `${e.index}:${e.team}:${e.action}:${e.target}:${e.itemId}`).join('|'));
+  const data = new TextEncoder().encode(resolvedHistory(state).map((e) => `${e.index}:${e.team}:${e.action}:${e.target}:${e.itemId}`).join('|'));
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   return Array.from(hash.slice(0, 4), (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 }

@@ -1,5 +1,5 @@
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { setLogLevel } from 'firebase/firestore';
+import { doc, getDoc, setLogLevel } from 'firebase/firestore';
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createState } from '../src/draft';
@@ -109,5 +109,28 @@ describe('Room over Firestore', () => {
     expect(c.role).toBe('spec');
     expect(c.notice).not.toBeNull();
     [a, b, c].forEach((r) => r.dispose());
+  });
+
+  it('keeps a blind pick secret in the stored draft until the picker reveals it at the end', async () => {
+    const blind = makePreset([step('A', 'pick', 'divisions', { blind: true, reveal: 'end' }), step('B', 'pick', 'divisions')]);
+    const open = async (uid: string, seat: 'A' | 'B') => {
+      const room = new Room({ store: firestoreDraftStore(dbFor(uid)), roomId: 'r', preset: blind, uid, now: () => 1 });
+      await room.open(seat);
+      return room;
+    };
+    const stored = async () => (await getDoc(doc(dbFor('ua'), 'drafts/r'))).data() as DraftDoc;
+    const a = await open('ua', 'A');
+    const b = await open('ub', 'B');
+    await a.setReady(true);
+    await b.setReady(true);
+
+    await a.act('cav');
+    await waitFor(() => b.state?.history.length === 1);
+    const whilePlaying = await stored();
+    await b.act('gd');
+    await waitFor(() => (b.state?.reveals?.length ?? 0) === 1);
+
+    expect([JSON.stringify({ ...whilePlaying, preset: '' }).includes('cav'), b.state!.reveals![0].itemId, a.notice, b.notice, b.integrity]).toEqual([false, 'cav', null, null, null]);
+    [a, b].forEach((r) => r.dispose());
   });
 });
