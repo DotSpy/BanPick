@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { applyPick, type DraftState } from '../src/draft';
-import { draftResults, formatDuration } from '../src/results';
-import { makePreset, sideTagging, started, step } from './fixtures';
+import { applyPick, currentTurn, type DraftState } from '../src/draft';
+import { draftResults, formatDuration, unmatched } from '../src/results';
+import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 /** Plays every step in order with the given item ids, finishing at `end`. */
 const play = (s: DraftState, ids: string[], end = 0) => {
@@ -62,6 +62,56 @@ describe('draftResults', () => {
     delete s.startedAt;
 
     expect(draftResults(s).durationMs).toBeNull();
+  });
+});
+
+describe('matches', () => {
+  /** Plays turn by turn (steps may have a count) with divisions d1..d8, failing on any rejected pick. */
+  const games = (steps: ReturnType<typeof step>[], ids: string[]) => {
+    const preset = makePreset(steps);
+    preset.pools.divisions = { scope: 'shared', items: items('d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8') };
+    const s = started(preset);
+    for (const id of ids) expect(applyPick(s, currentTurn(s)!.team, id, 0, false)).toBeNull();
+    return draftResults(s).matches;
+  };
+  const names = (m: ReturnType<typeof games>) => m.map((g) => [g.map.id, g.A.map((c) => c.id), g.B.map((c) => c.id)]);
+
+  it('pairs one map with one division per team in a 1v1', () => {
+    expect(names(draftResults(finished()).matches)).toEqual([['map-2', ['cav'], ['gd']]]);
+  });
+
+  it('puts every division on the one map of a team game', () => {
+    const m = games([step('A', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions')], ['map-1', 'd1', 'd2', 'd3', 'd4']);
+
+    expect(names(m)).toEqual([['map-1', ['d1', 'd3'], ['d2', 'd4']]]);
+  });
+
+  it('gives each map its share of divisions in pick order when several maps are picked', () => {
+    const m = games(
+      [step('A', 'pick', 'maps'), step('B', 'pick', 'maps'), step('A', 'pick', 'divisions', { count: 4 }), step('B', 'pick', 'divisions', { count: 4 })],
+      ['map-1', 'map-2', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7', 'd8'],
+    );
+
+    expect([names(m), m.map((g) => g.map.by)]).toEqual([[['map-1', ['d1', 'd2'], ['d5', 'd6']], ['map-2', ['d3', 'd4'], ['d7', 'd8']]], ['Team A', 'Team B']]);
+  });
+
+  it('gives the earlier maps one more division when they do not split evenly', () => {
+    const m = games([step('A', 'pick', 'maps'), step('A', 'pick', 'maps'), step('A', 'pick', 'divisions', { count: 3 })], ['map-1', 'map-2', 'd1', 'd2', 'd3']);
+
+    expect(names(m)).toEqual([['map-1', ['d1', 'd2'], []], ['map-2', ['d3'], []]]);
+  });
+
+  it('is empty for drafts without both a map and a division pool', () => {
+    const preset = makePreset([step('A', 'pick', 'maps')]);
+    delete preset.pools.divisions;
+
+    expect(draftResults(play(started(preset), ['map-1'])).matches).toEqual([]);
+  });
+
+  it('leaves only bans and unpaired results beside the matches', () => {
+    const rest = unmatched(draftResults(finished()));
+
+    expect([rest.shared, rest.teams.map((t) => t.groups)]).toEqual([[], [[{ target: 'maps', picks: [], bans: [{ id: 'map-1', name: 'map-1' }] }], []]]);
   });
 });
 
