@@ -1,6 +1,6 @@
 import type { DraftState } from '../draft';
 import { verifyState } from '../draft';
-import type { Entry, Preset, Team } from '../model';
+import type { Entry, Preset, Reveal, Team } from '../model';
 import { validatePreset, type ValidationError } from '../schema';
 import { turnsOf } from '../turns';
 
@@ -25,6 +25,8 @@ export interface DraftDoc {
   turnTeams: Team[];
   /** Recorded picks and bans; rules allow it to grow by one entry per write and never to change. */
   history: Entry[];
+  /** Disclosed secret picks; rules check each against its commit. Absent until the first reveal, as in drafts stored before it existed. */
+  reveals?: Reveal[];
   /** Pending ready confirmations; each captain may only set their own flag. */
   confirm: Record<Team, boolean> | null;
   /** Everything else in the draft state, as JSON. Rules cannot read inside it. */
@@ -63,7 +65,7 @@ export const isPresetExpired = (doc: Pick<PresetDoc, 'updatedAt'>, now: number) 
 // Top-level fields exist only so security rules can inspect seats, position, history and confirmations.
 // presetJson keeps the stored preset byte-for-byte on later writes; rules require it to stay unchanged.
 export function draftToDoc(s: DraftState, now: number, presetJson = JSON.stringify(s.preset)): DraftDoc {
-  const { preset, history, confirm, ...rest } = s;
+  const { preset, history, confirm, reveals, ...rest } = s;
   return {
     ownerA: s.teams.A.owner,
     ownerB: s.teams.B.owner,
@@ -73,6 +75,7 @@ export function draftToDoc(s: DraftState, now: number, presetJson = JSON.stringi
     preset: presetJson,
     turnTeams: turnsOf(preset).map((t) => t.team),
     history: JSON.parse(JSON.stringify(history)),
+    ...(reveals?.length ? { reveals: JSON.parse(JSON.stringify(reveals)) } : {}),
     confirm: confirm ?? null,
     state: JSON.stringify(rest),
     updatedAt: now,
@@ -91,7 +94,7 @@ export function draftFromDoc(doc: DraftDoc): Loaded<DraftState> {
   let presetData: unknown;
   try {
     presetData = JSON.parse(doc.preset);
-    state = { ...JSON.parse(doc.state), history: doc.history, ...(doc.confirm ? { confirm: doc.confirm } : {}) };
+    state = { ...JSON.parse(doc.state), history: doc.history, ...(doc.confirm ? { confirm: doc.confirm } : {}), ...(doc.reveals ? { reveals: doc.reveals } : {}) };
   } catch {
     return { ok: false, error: 'Stored draft is not valid JSON' };
   }

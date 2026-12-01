@@ -1,10 +1,13 @@
 import type { DraftState } from './draft';
-import type { Entry, Team, Turn } from './model';
+import type { Entry, IconSize, Team, Turn } from './model';
 import { choiceOf, visibleHistory } from './rules';
 
 export interface Choice {
   id: string;
   name: string;
+  image?: string;
+  /** Icon size of the item's pool; omitted for medium. */
+  size?: IconSize;
   /** Name of the team that picked it; set on shared results. */
   by?: string;
 }
@@ -20,22 +23,64 @@ export interface TeamResult {
   chosen: string | null;
   groups: Group[];
 }
+/** One game: a picked map and the divisions each team plays on it. */
+export interface Match {
+  map: Choice;
+  A: Choice[];
+  B: Choice[];
+}
 export interface DraftResults {
   preset: string;
+  /** Map-by-map pairing of division picks, for drafts with "maps" and "divisions" pools (WARNO); empty otherwise. */
+  matches: Match[];
   /** Targets picked by only one team (for example a map); both teams play them, so they are shown once. */
   shared: { target: string; picks: Choice[] }[];
   teams: [TeamResult, TeamResult];
   durationMs: number | null;
   finishedAt: number | null;
-  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string }[];
+  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string; image?: string }[];
 }
 
 const TEAMS: Team[] = ['A', 'B'];
-const choiceFor = (state: DraftState, e: Entry): Choice => ({ id: e.itemId, name: choiceOf(state.preset, e.action, e.itemId).item?.name ?? e.itemId });
+const choiceFor = (state: DraftState, e: Entry): Choice => {
+  if (!e.itemId) return { id: '', name: 'Not revealed' };
+  const { item, size } = choiceOf(state.preset, e, e.itemId);
+  return { id: e.itemId, name: item?.name ?? e.itemId, ...(item?.image ? { image: item.image } : {}), ...(size !== 'medium' ? { size } : {}) };
+};
+
+/** Pools that `matches` covers: their picks are shown per map instead of in the shared card and team columns. */
+const MATCHED = new Set(['maps', 'divisions']);
+
+/**
+ * Pairs maps with division picks in pick order: each team's divisions are split evenly over the maps, so
+ * 1 map and 2 divisions is a 2v2 game, 3 maps and 3 divisions is one division per map. An uneven split
+ * gives the earlier maps one more.
+ */
+function pairMatches(state: DraftState, entries: Entry[]): Match[] {
+  if (!state.preset.pools.maps || !state.preset.pools.divisions) return [];
+  const picks = (target: string, team?: Team) => entries.filter((e) => e.action === 'pick' && e.target === target && (!team || e.team === team));
+  const maps = picks('maps').map((e) => ({ ...choiceFor(state, e), by: state.teams[e.team].name }));
+  const [a, b] = TEAMS.map((t) => picks('divisions', t).map((e) => choiceFor(state, e)));
+  if (!maps.length || (!a.length && !b.length)) return [];
+  const share = (list: Choice[], i: number) => {
+    const [base, extra] = [Math.floor(list.length / maps.length), list.length % maps.length];
+    const start = i * base + Math.min(i, extra);
+    return list.slice(start, start + base + (i < extra ? 1 : 0));
+  };
+  return maps.map((map, i) => ({ map, A: share(a, i), B: share(b, i) }));
+}
+
+/** What is left to show beside the matches: shared results and team groups without the paired picks. */
+export function unmatched(r: DraftResults): Pick<DraftResults, 'shared' | 'teams'> {
+  if (!r.matches.length) return r;
+  const teams = r.teams.map((t) => ({ ...t, groups: t.groups.map((g) => (MATCHED.has(g.target) ? { ...g, picks: [] } : g)).filter((g) => g.picks.length || g.bans.length) })) as DraftResults['teams'];
+  return { shared: r.shared.filter((s) => !MATCHED.has(s.target)), teams };
+}
 
 /** Plain data for a finished draft; the text, card and image outputs all render from this one shape. */
 export function draftResults(state: DraftState, viewer: Team | null = null): DraftResults {
-  const entries = visibleHistory(state, null, viewer).filter((e) => e.itemId);
+  // A secret pick that was never revealed still counts, shown as "Not revealed"
+  const entries = visibleHistory(state, null, viewer).filter((e) => e.itemId || e.commit);
   const targetsOf = (team: Team) => new Set(entries.filter((e) => e.team === team && e.action === 'pick').map((e) => e.target));
   const [a, b] = [targetsOf('A'), targetsOf('B')];
   const sharedTargets = new Set([...a, ...b].filter((t) => !(a.has(t) && b.has(t))));
@@ -59,11 +104,15 @@ export function draftResults(state: DraftState, viewer: Team | null = null): Dra
   const [ra, rb] = TEAMS.map(result);
   return {
     preset: state.preset.name,
+    matches: pairMatches(state, entries),
     shared,
     teams: [ra, rb],
     durationMs: state.startedAt != null && state.finishedAt != null ? Math.max(0, state.finishedAt - state.startedAt) : null,
     finishedAt: state.finishedAt,
-    steps: entries.map((e) => ({ index: e.index, team: e.team, action: e.action, id: e.itemId, label: choiceFor(state, e).name })),
+    steps: entries.map((e) => {
+      const c = choiceFor(state, e);
+      return { index: e.index, team: e.team, action: e.action, id: e.itemId, label: c.name, ...(c.image ? { image: c.image } : {}) };
+    }),
   };
 }
 

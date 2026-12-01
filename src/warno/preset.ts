@@ -5,7 +5,7 @@ import presetsJson from './data/presets.json';
 
 /** Icons live in the public warno-icons repo; hotlinked, nothing is stored here. */
 export const ICONS_BASE = 'https://raw.githubusercontent.com/DotSpy/warno-icons/master/';
-const iconUrl = (path: string) => ICONS_BASE + encodeURI(path);
+export const iconUrl = (path: string) => ICONS_BASE + encodeURI(path);
 
 interface MapDef {
   id: string;
@@ -33,7 +33,7 @@ const mapIdsOfPool = (pool: string): string[] => {
   return named ?? maps.filter((m) => mapMode(m) === pool).map((m) => m.id);
 };
 
-const SIDES = ['nato', 'pact'];
+export const SIDES = ['nato', 'pact'];
 
 function parseStep(text: string, random = false): Step {
   const [team, action, target, timer = '0', pause] = text.trim().split(/\s+/);

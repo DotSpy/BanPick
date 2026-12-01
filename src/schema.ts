@@ -120,6 +120,9 @@ export const presetSchema = z
           else if (t.assignment === 'chosen' && !tagsKnown(chosenBy, t)) bad(at('restrict'), 'needs the tag to be chosen by an earlier "choose" step');
         }
         if (s.blind && s.action !== 'pick') bad(at('blind'), 'only allowed on "pick"');
+        else if (s.blind && s.pool && p.pools[s.pool] && p.pools[s.pool].scope !== 'shared') {
+          bad(at('blind'), 'only allowed on a "shared" pool: a secret pick cannot stop the opponent taking the same item');
+        }
       }
       if (s.reveal !== undefined) {
         if (!s.blind) bad(at('reveal'), 'only allowed when blind is true');
@@ -151,11 +154,19 @@ export function validatePreset(input: unknown): ValidationResult {
   return { ok: true, preset };
 }
 
-/** Parse JSON text, reporting syntax errors the same way as validation errors. */
+/** The JSON part of an AI reply: the inside of the first Markdown code fence, otherwise the text from the first `{` to the last `}`. */
+export function extractJson(text: string): string {
+  const fence = /```[\w-]*[ \t]*\r?\n([\s\S]*?)```/.exec(text);
+  if (fence) return fence[1].trim();
+  const [start, end] = [text.indexOf('{'), text.lastIndexOf('}')];
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text.trim();
+}
+
+/** Parse JSON text, reporting syntax errors the same way as validation errors. Text around the JSON, such as a code fence or a sentence from the AI, is ignored. */
 export function parsePresetJson(text: string): ValidationResult {
   let data: unknown;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(extractJson(text));
   } catch (e) {
     return { ok: false, errors: [{ path: '', message: `invalid JSON: ${(e as Error).message}` }] };
   }

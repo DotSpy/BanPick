@@ -27,7 +27,7 @@ async function resolvePreset(ref: string): Promise<Preset | string> {
   const builtin = builtinPresets.find((b) => `builtin-${b.id}` === ref);
   if (builtin) return builtin.preset;
   if (!db) return 'Firebase is not configured';
-  const r = await loadPreset(firestorePresetStore(db), ref);
+  const r = await loadPreset(firestorePresetStore(db, currentUid), ref);
   return r.ok ? r.value : `Could not load preset "${ref}". Check the link, or ask the host for a new one. (${r.error})`;
 }
 
@@ -42,7 +42,17 @@ async function openRoom(roomId: string, presetRef: string) {
 }
 
 async function openBuilder(code: string) {
-  const initial = (await presetFromHash(code)) ?? newPreset();
+  mountEditor(await presetFromHash(code), null);
+}
+
+async function openSavedPreset(presetId: string) {
+  const preset = await resolvePreset(presetId);
+  if (typeof preset === 'string') return show(preset);
+  mountEditor(preset, presetId);
+}
+
+function mountEditor(linked: Preset | undefined, savedId: string | null) {
+  const initial = linked ?? newPreset();
   const launcherEl = h('div');
   const builderEl = h('div');
   root.replaceChildren(launcherEl);
@@ -50,13 +60,13 @@ async function openBuilder(code: string) {
   const onSave = firestore
     ? async (p: Preset): Promise<SaveResult> => {
         const session = { uid: await currentUid(), now: Date.now, newId: shortId };
-        const r = await savePreset(firestorePresetStore(firestore), session, p);
-        return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)] } : { ok: false, error: r.error };
+        const r = await savePreset(firestorePresetStore(firestore, currentUid), session, p);
+        return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)], presetId: r.value } : { ok: false, error: r.error };
       }
     : undefined;
   const templates = presetGroups.flatMap((g) => g.presets.map((p) => ({ label: p.preset.name, preset: p.preset })));
-  const builder = mountBuilder(builderEl, initial, onSave, templates);
-  mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl });
+  const builder = mountBuilder(builderEl, initial, onSave, templates, savedId);
+  mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, startInBuilder: linked !== undefined });
 }
 
 const base = () => location.origin + location.pathname;
@@ -64,5 +74,8 @@ const base = () => location.origin + location.pathname;
 const route = parseRoute(location.hash);
 window.addEventListener('hashchange', () => location.reload());
 const start =
-  route.kind === 'room' ? openRoom(route.roomId, route.presetRef) : route.kind === 'builder' ? openBuilder(route.code) : Promise.resolve(show(route.reason));
+  route.kind === 'room' ? openRoom(route.roomId, route.presetRef)
+  : route.kind === 'preset' ? openSavedPreset(route.presetId)
+  : route.kind === 'builder' ? openBuilder(route.code)
+  : Promise.resolve(show(route.reason));
 start.catch((e) => show(String(e)));

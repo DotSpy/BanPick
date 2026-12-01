@@ -57,9 +57,9 @@ describe('launcher', () => {
     { label: 'Built-in presets', presets: presets.slice(0, 1) },
     { label: 'WARNO presets', presets: presets.slice(1) },
   ];
-  const mount = (onEditCopy = (_p: unknown) => {}, storage = memory()) => {
+  const mount = (onEditCopy = (_p: unknown) => {}, storage = memory(), open = (_url: string) => {}) => {
     const root = document.createElement('div');
-    mountLauncher(root, { groups, base: 'http://h/', newId: () => 'room1', onEditCopy, builder: document.createElement('div'), storage });
+    mountLauncher(root, { groups, base: 'http://h/', newId: () => 'room1', onEditCopy, builder: document.createElement('div'), storage, open });
     return root;
   };
   const radio = (root: HTMLElement, id: string) => root.querySelector(`input[type=radio][value=${id}]`) as HTMLInputElement;
@@ -125,21 +125,21 @@ describe('launcher', () => {
     expect([before, (root.querySelectorAll('[role=tabpanel]')[2] as HTMLElement).hidden, ai.getAttribute('aria-selected')]).toEqual([true, false, 'true']);
   });
 
-  it('creates a room with one shared link for the selected card', () => {
-    const root = mount();
+  it('opens on the Preset builder tab for a preset link', () => {
+    const root = document.createElement('div');
+    mountLauncher(root, { groups, base: 'http://h/', newId: () => 'room1', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), startInBuilder: true });
+
+    expect([tab(root, 'Preset builder').getAttribute('aria-selected'), tab(root, 'Built-in presets').getAttribute('aria-selected')]).toEqual(['true', 'false']);
+  });
+
+  it('opens the new room for the selected card instead of listing its link', () => {
+    const opened: string[] = [];
+    const root = mount(undefined, undefined, (url) => opened.push(url));
     pickCard(root, 'two');
 
     click(root, 'Create room');
 
-    expect([...root.querySelectorAll('.links input')].map((i) => (i as HTMLInputElement).value)).toEqual(['http://h/#room/room1/builtin-two']);
-  });
-
-  it('confirms the room was created and that one link is shared', () => {
-    const root = mount();
-
-    click(root, 'Create room');
-
-    expect(root.querySelector('p.hint[role=status]')!.textContent).toContain('Room created');
+    expect([opened, root.querySelector('.links')]).toEqual([['http://h/#room/room1/builtin-two'], null]);
   });
 
   it('puts the actions after the list, with Create room last and filled', () => {
@@ -174,7 +174,7 @@ describe('launcher, recently used', () => {
   ];
   const mount = (storage = memory()) => {
     const root = document.createElement('div');
-    mountLauncher(root, { groups: [{ label: 'All', presets: entries }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage });
+    mountLauncher(root, { groups: [{ label: 'All', presets: entries }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage, open: () => {} });
     return root;
   };
 

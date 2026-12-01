@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parsePresetJson, validatePreset } from '../src/schema';
+import { extractJson, parsePresetJson, validatePreset } from '../src/schema';
 
 /** A fresh valid preset on every call. */
 const warnoLike = (): any => ({
@@ -7,7 +7,7 @@ const warnoLike = (): any => ({
   name: 'WARNO 1v1',
   tagging: { assignment: 'chosen', tag: 'side', values: ['nato', 'pact'], sameTag: 'forbid' },
   pools: {
-    maps: { items: [{ id: 'm1', name: 'Hill', image: 'https://x.test/a.png' }, { id: 'm2', name: 'Lake' }, { id: 'm3', name: 'Town' }] },
+    maps: { scope: 'shared', items: [{ id: 'm1', name: 'Hill', image: 'https://x.test/a.png' }, { id: 'm2', name: 'Lake' }, { id: 'm3', name: 'Town' }] },
     divisions: { scope: 'shared', items: [{ id: 'cav', name: '1 CAV', tags: { side: 'nato' } }, { id: 'gd', name: 'GD', tags: { side: 'pact' } }] },
   },
   steps: [
@@ -84,6 +84,19 @@ describe('error reporting', () => {
 
   it('parses valid JSON text', () => {
     expect(parsePresetJson(JSON.stringify(warnoLike())).ok).toBe(true);
+  });
+
+  it.each([
+    ['a ```json fence', (j: string) => '```json\n' + j + '\n```'],
+    ['a bare fence', (j: string) => '```\n' + j + '\n```'],
+    ['a fence with text around it', (j: string) => 'Here is your preset:\n\n```json\n' + j + '\n```\n\nLet me know if you want changes.'],
+    ['text around unfenced JSON', (j: string) => 'Sure! ' + j + ' Hope this helps.'],
+  ])('parses JSON in %s', (_, wrap) => {
+    expect(parsePresetJson(wrap(JSON.stringify(warnoLike(), null, 2))).ok).toBe(true);
+  });
+
+  it('extracts only the JSON from an AI reply', () => {
+    expect(extractJson('Done:\r\n```json\r\n{ "a": 1 }\r\n```\r\nBye')).toBe('{ "a": 1 }');
   });
 
   it('names the failing field by path', () => {
@@ -225,6 +238,10 @@ describe('step rules', () => {
 
   it('blind is only allowed on pick', () => {
     expect(errorPaths((p) => (p.steps[1].blind = true))).toContain('steps[1].blind');
+  });
+
+  it.each(['global', 'exclusive', undefined])('blind needs a shared pool, not %s', (scope) => {
+    expect(errorPaths((p) => (p.pools.maps.scope = scope))).toContain('steps[2].blind');
   });
 
   it('reveal needs blind', () => {

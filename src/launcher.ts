@@ -1,7 +1,6 @@
 import { aiPanel } from './ai-panel';
 import { btn, h } from './dom';
 import { glyph } from './glyph';
-import { linksPanel } from './links';
 import type { Preset } from './model';
 import { splitName, stepLines, summary, timerSummary, totals } from './preset-info';
 import { loadRecent, rememberRecent } from './recent';
@@ -27,6 +26,9 @@ export interface LauncherDeps {
   /** The builder, shown in its own tab; copying a preset into it switches to that tab. */
   builder: HTMLElement;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  /** Opens a room link; defaults to navigating this tab to it. */
+  open?: (url: string) => void;
+  startInBuilder?: boolean;
 }
 
 /** Lets a user start a room from a built-in preset, or load a copy of it into the builder. */
@@ -36,7 +38,6 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   const inputs = new Map<string, HTMLInputElement>();
   const preview = h('aside', { className: 'preset-preview', ariaLive: 'polite' });
   const recent = h('div', { className: 'recent' });
-  const result = h('div');
 
   const renderPreview = () => {
     const { title, meta } = splitName(selected.preset.name);
@@ -82,7 +83,8 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   };
   const createRoom = () => {
     used();
-    result.replaceChildren(h('p', { className: 'hint', role: 'status', textContent: 'Room created. Send everyone this one link; each person chooses Team A, Team B or Watch after opening it.' }), linksPanel([roomLink(d.base, d.newId(), `builtin-${selected.id}`)]));
+    const { url } = roomLink(d.base, d.newId(), `builtin-${selected.id}`);
+    (d.open ?? ((u: string) => location.assign(u)))(url);
   };
   const editCopy = () => {
     used();
@@ -95,8 +97,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       ...d.groups.map(group),
       h('div', { className: 'launcher-actions' },
         h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
-        h('button', { type: 'button', className: 'primary-action', onclick: createRoom }, glyph('play'), 'Create room')),
-      result),
+        h('button', { type: 'button', className: 'primary-action', onclick: createRoom }, glyph('play'), 'Create room'))),
     preview);
   const ai = h('div', { role: 'tabpanel' }, aiPanel(edit));
 
@@ -110,6 +111,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   );
   renderRecent(loadRecent(d.storage));
   choose(selected.id);
+  if (d.startInBuilder) showBuilder();
 }
 
 /** Tab buttons that show one panel at a time; the first tab is selected. */

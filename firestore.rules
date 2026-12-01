@@ -59,9 +59,11 @@ service cloud.firestore {
       }
       // A new history entry is for the turn now playing and the team acting on it. Only that team's seat may write a
       // manual one; an auto entry needs an overdue deadline, and then either seat may write it.
+      // A secret blind pick stores a SHA-256 commit instead of its item; see revealOk.
       function entryOk(e) {
         let r = resource.data;
-        return e.keys().hasOnly(['index', 'team', 'action', 'target', 'itemId', 'auto', 'random', 'by'])
+        return e.keys().hasOnly(['index', 'team', 'action', 'target', 'itemId', 'auto', 'random', 'by', 'commit'])
+          && (!('commit' in e) || (e.itemId == '' && e.commit is string && e.commit.size() == 64))
           && e.index == r.turnIndex
           && e.team == r.turnTeams[r.turnIndex]
           && ((e.auto == false && ownerOf(e.team) == request.auth.uid) || (e.auto == true && overdue()));
@@ -97,12 +99,31 @@ service cloud.firestore {
               && (request.resource.data.history.size() != resource.data.history.size() || request.resource.data.phase != resource.data.phase));
       }
 
+      // A seat discloses one of its own secret picks: the item and salt must hash to the stored commit, and the
+      // reveal is stamped with the current turn, which is when it starts to limit the opponent.
+      function revealOk() {
+        let o = resource.data.get('reveals', []);
+        let n = request.resource.data.reveals;
+        let r = n[o.size()];
+        let e = resource.data.history[r.entry];
+        return n.size() == o.size() + 1
+          && (o.size() == 0 || n[0:o.size()] == o)
+          && r.keys().hasOnly(['entry', 'itemId', 'salt', 'at'])
+          && r.entry is int && r.entry >= 0 && r.entry < resource.data.history.size()
+          && r.itemId is string && r.itemId.size() > 0
+          && r.salt is string && r.salt.size() >= 32
+          && r.at == resource.data.turnIndex
+          && ownerOf(e.team) == request.auth.uid
+          && e.get('commit', '') == hashing.sha256(r.itemId + ':' + r.salt).toHexString().lower();
+      }
+
       allow read: if request.auth != null;
       allow create: if request.auth != null
         && request.resource.data.phase == 'lobby'
         && request.resource.data.turnIndex == 0
         && request.resource.data.history.size() == 0
         && request.resource.data.confirm == null
+        && request.resource.data.get('reveals', []).size() == 0
         && request.resource.data.preset is string
         && request.resource.data.preset.size() < 100000
         && request.resource.data.turnTeams.size() <= 5000;
@@ -137,6 +158,13 @@ service cloud.firestore {
               request.resource.data.ownerA == resource.data.ownerA &&
               changed().hasOnly(['ownerB', 'state', 'updatedAt']))
           )
+        ) ||
+        // A seat publishes a reveal, and nothing else, once the draft has started.
+        (
+          isSeat() &&
+          resource.data.phase != 'lobby' &&
+          changed().hasOnly(['reveals', 'updatedAt']) &&
+          revealOk()
         ) ||
         // Seat owners write draft state. Preset, turnTeams and recorded history are fixed; see the helpers above.
         (

@@ -1,9 +1,8 @@
 import { btn, h } from './dom';
 import type { DraftState } from './draft';
 import { itemIcon } from './icon';
-import type { Team, Turn } from './model';
-import { choiceOf } from './rules';
-import { draftResults, formatDuration, teamTitle, type Choice, type DraftResults } from './results';
+import type { Team } from './model';
+import { draftResults, formatDuration, teamTitle, unmatched, type Choice, type DraftResults } from './results';
 
 const TEAM_COLOUR: Record<Team, string> = { A: '#5b9cf5', B: '#f0a04b' };
 const ACTION_COLOUR = { ban: '#e5645f', pick: '#4cc38a', choose: '#4cc38a' };
@@ -20,27 +19,48 @@ export function finishedBar(state: DraftState): HTMLElement {
   return h('p', { className: 'turn finished', textContent: parts.join(' \u00b7 ') });
 }
 
-const chips = (state: DraftState, action: 'pick' | 'ban', list: Choice[]) =>
-  list.map((c) => {
-    const { item, size } = choiceOf(state.preset, action, c.id);
-    const icon = itemIcon(item, '', size);
-    return h('li', { className: action }, icon, h('span', { textContent: c.name }));
-  });
+const chips = (action: 'pick' | 'ban', list: Choice[]) =>
+  list.map((c) => h('li', { className: action }, itemIcon(c, '', c.size ?? 'medium'), h('span', { textContent: c.name })));
 
-const row = (state: DraftState, label: string, action: 'pick' | 'ban', list: Choice[], className = '') =>
-  h('div', { className: `result-row ${className}`.trim() }, h('h4', { textContent: cap(rowLabel(label, list.length)) }), h('ul', {}, ...chips(state, action, list)));
+const row = (label: string, action: 'pick' | 'ban', list: Choice[], className = '') =>
+  h('div', { className: `result-row ${className}`.trim() }, h('h4', { textContent: cap(rowLabel(label, list.length)) }), h('ul', {}, ...chips(action, list)));
 
-/** What each team got: shared results (such as the map) once on top, then one column per team with picks first and bans last, small and muted. */
-function summary(state: DraftState, r: DraftResults): HTMLElement {
-  const shared = r.shared.map((s) =>
+/** Label above each map: "Map" for a single game, "Game 1", "Game 2"... for several. */
+const gameLabel = (r: DraftResults, i: number) => (r.matches.length === 1 ? 'Map' : `Game ${i + 1}`);
+
+/** One row per map: Team A's divisions on the left, the map in the middle, Team B's on the right. */
+function matchesView(r: DraftResults): HTMLElement {
+  const side = (team: Team, list: Choice[]) =>
+    h('ul', { className: `match-side team-${team}` }, ...list.map((c) => h('li', {}, itemIcon(c, '', 'large'), h('span', { textContent: c.name }))));
+  return h('section', { className: 'result-matches' },
+    h('div', { className: 'match-head' }, ...[r.teams[0], null, r.teams[1]].map((t) => (t ? h('h3', { className: `team-${t.team}`, textContent: teamTitle(t) }) : h('span')))),
+    ...r.matches.map((m, i) =>
+      h('div', { className: 'result-match' },
+        side('A', m.A),
+        h('div', { className: 'match-map' },
+          h('span', { className: 'match-label', textContent: gameLabel(r, i) }),
+          itemIcon(m.map, '', 'large'),
+          h('strong', { textContent: m.map.name }),
+          h('span', { className: 'by', textContent: `picked by ${m.map.by}` })),
+        side('B', m.B))));
+}
+
+/** What each team got: maps with the divisions played on them (WARNO), other shared results once on top, then one column per team with picks first and bans last, small and muted. */
+function summary(r: DraftResults): HTMLElement {
+  const rest = unmatched(r);
+  const shared = rest.shared.map((s) =>
     h('section', { className: 'result-map' }, h('h3', { textContent: cap(rowLabel(s.target, s.picks.length)) }),
-      ...s.picks.map((c) => h('div', { className: 'result-map-pick' }, itemIcon(choiceOf(state.preset, 'pick', c.id).item, '', 'large'), h('div', {}, h('strong', { textContent: c.name }), h('span', { className: 'by', textContent: `picked by ${c.by}` }))))));
+      ...s.picks.map((c) => h('div', { className: 'result-map-pick' }, itemIcon(c, '', 'large'), h('div', {}, h('strong', { textContent: c.name }), h('span', { className: 'by', textContent: `picked by ${c.by}` }))))));
   const column = (t: DraftResults['teams'][number]) => {
-    const picks = t.groups.filter((g) => g.picks.length).map((g) => row(state, g.target, 'pick', g.picks));
-    const bans = t.groups.filter((g) => g.bans.length).map((g) => row(state, `Banned ${g.target}`, 'ban', g.bans, 'bans'));
+    const picks = t.groups.filter((g) => g.picks.length).map((g) => row(g.target, 'pick', g.picks));
+    const bans = t.groups.filter((g) => g.bans.length).map((g) => row(`Banned ${g.target}`, 'ban', g.bans, 'bans'));
     return h('section', { className: `result-team team-${t.team}` }, h('h3', { textContent: teamTitle(t) }), ...picks, ...bans);
   };
-  return h('div', { className: 'results' }, ...(shared.length ? [h('div', { className: 'result-shared' }, ...shared)] : []), h('div', { className: 'summary' }, ...r.teams.map(column)));
+  const hasColumns = rest.teams.some((t) => t.groups.length);
+  return h('div', { className: 'results' },
+    ...(r.matches.length ? [matchesView(r)] : []),
+    ...(shared.length ? [h('div', { className: 'result-shared' }, ...shared)] : []),
+    ...(hasColumns || !r.matches.length ? [h('div', { className: 'summary' }, ...rest.teams.map(column))] : []));
 }
 
 const W = 1200;
@@ -57,11 +77,6 @@ const loadImage = (url: string) =>
     img.onerror = () => resolve(null);
     img.src = url;
   });
-
-const imageFor = (state: DraftState, action: Turn['action'], c: Pick<Choice, 'id'>) => {
-  const url = choiceOf(state.preset, action, c.id).item?.image;
-  return url ? loadImage(url) : Promise.resolve(null);
-};
 
 /** Letter tile used for items without an image or whose image could not be loaded safely. */
 function placeholder(ctx: CanvasRenderingContext2D, name: string, x: number, y: number, size: number) {
@@ -83,18 +98,32 @@ const clip = (ctx: CanvasRenderingContext2D, text: string, width: number) => {
 type Loaded = { name: string; img: HTMLImageElement | null; by?: string };
 
 /** PNG of the step order and the results laid out like the result page: shared rows, then picks, then muted bans per team. Item images are loaded CORS-safe first; failures draw a letter tile. */
-export async function resultsImage(state: DraftState, r: DraftResults): Promise<Blob | null> {
-  const load = (action: 'pick' | 'ban', list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, img: await imageFor(state, action, c) })));
-  // The step order shows the same icons as the on-screen timeline, so every step icon is awaited before drawing.
-  const stepIcons = await Promise.all(r.steps.map((s) => imageFor(state, s.action, s)));
-  const shared = await Promise.all(r.shared.map(async (s) => ({ target: cap(rowLabel(s.target, s.picks.length)), list: await load('pick', s.picks) })));
-  const teams = await Promise.all(
-    r.teams.map(async (t) => ({
-      team: t,
-      picks: await Promise.all(t.groups.filter((g) => g.picks.length).map(async (g) => ({ target: rowLabel(g.target, g.picks.length), list: await load('pick', g.picks) }))),
-      bans: await Promise.all(t.groups.filter((g) => g.bans.length).map(async (g) => ({ target: `Banned ${rowLabel(g.target, g.bans.length)}`, list: await load('ban', g.bans) }))),
+export async function resultsImage(r: DraftResults): Promise<Blob | null> {
+  const images = new Map<string, Promise<HTMLImageElement | null>>();
+  const imageOf = ({ image }: { image?: string }) => {
+    if (!image) return Promise.resolve(null);
+    if (!images.has(image)) images.set(image, loadImage(image));
+    return images.get(image)!;
+  };
+  const load = (list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, img: await imageOf(c) })));
+  const rest = unmatched(r);
+  const rows = (groups: { target: string; list: Choice[] }[]) => Promise.all(groups.map(async (g) => ({ target: g.target, list: await load(g.list) })));
+  // The step order shows the same icons as the on-screen timeline, so every step icon is awaited before drawing
+  const [stepIcons, matches, shared, teams] = await Promise.all([
+    Promise.all(r.steps.map(imageOf)),
+    Promise.all(r.matches.map(async (m) => {
+      const [[map], A, B] = await Promise.all([load([m.map]), load(m.A), load(m.B)]);
+      return { map, A, B };
     })),
-  );
+    rows(rest.shared.map((s) => ({ target: cap(rowLabel(s.target, s.picks.length)), list: s.picks }))),
+    Promise.all(rest.teams.map(async (t) => {
+      const [picks, bans] = await Promise.all([
+        rows(t.groups.filter((g) => g.picks.length).map((g) => ({ target: rowLabel(g.target, g.picks.length), list: g.picks }))),
+        rows(t.groups.filter((g) => g.bans.length).map((g) => ({ target: `Banned ${rowLabel(g.target, g.bans.length)}`, list: g.bans }))),
+      ]);
+      return { team: t, picks, bans };
+    })),
+  ]);
 
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
@@ -171,11 +200,76 @@ export async function resultsImage(state: DraftState, r: DraftResults): Promise<
     return top + height + 16;
   };
 
+  /** Map rows like the page: team titles on top, then each map in the middle with Team A's divisions left and Team B's right. */
+  const matchRows = (top: number) => {
+    const [mapIcon, divIcon, rowH, pad, mid] = [96, 44, 56, 16, 300];
+    const sideW = (W - 2 * PAD - mid) / 2;
+    const [left, right, centre] = [PAD + pad, W - PAD - pad, W / 2];
+    const rowsH = matches.map((m) => Math.max(mapIcon + 56, Math.max(m.A.length, m.B.length) * rowH) + 2 * pad);
+    const height = 44 + rowsH.reduce((a, b) => a + b, 0);
+    ctx.fillStyle = '#182033';
+    ctx.fillRect(PAD, top, W - 2 * PAD, height);
+    ctx.strokeStyle = '#2a3550';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(PAD, top, W - 2 * PAD, height);
+    ctx.font = `bold 18px ${FONT}`;
+    r.teams.forEach((t, i) => {
+      ctx.fillStyle = TEAM_COLOUR[t.team];
+      ctx.textAlign = i ? 'right' : 'left';
+      ctx.fillText(teamTitle(t), i ? right : left, top + 24);
+      ctx.fillRect(i ? right - (sideW - pad) : left, top + 40, sideW - pad, 3);
+    });
+    ctx.textAlign = 'left';
+    let y = top + 44;
+    matches.forEach((m, i) => {
+      const rh = rowsH[i];
+      if (i) {
+        ctx.fillStyle = '#2a3550';
+        ctx.fillRect(PAD + pad, y, W - 2 * PAD - 2 * pad, 1);
+      }
+      // Centre: label, map thumbnail, name, who picked it.
+      ctx.textAlign = 'center';
+      ctx.font = `600 13px ${FONT}`;
+      ctx.fillStyle = '#8b97b0';
+      const my = y + (rh - (mapIcon + 56)) / 2;
+      ctx.fillText(gameLabel(r, i).toUpperCase(), centre, my + 6);
+      if (m.map.img) ctx.drawImage(m.map.img, centre - mapIcon / 2, my + 16, mapIcon, mapIcon);
+      else placeholder(ctx, m.map.name, centre - mapIcon / 2, my + 16, mapIcon);
+      ctx.textAlign = 'center';
+      ctx.font = `bold 17px ${FONT}`;
+      ctx.fillStyle = TEXT;
+      ctx.fillText(clip(ctx, m.map.name, mid - 16), centre, my + mapIcon + 30);
+      ctx.font = `13px ${FONT}`;
+      ctx.fillStyle = '#8b97b0';
+      ctx.fillText(`picked by ${m.map.by ?? ''}`, centre, my + mapIcon + 48);
+      // Sides: icons face the map, names on the outside.
+      const side = (list: Loaded[], isA: boolean) => {
+        const sy = y + (rh - list.length * rowH) / 2 + (rowH - divIcon) / 2;
+        list.forEach((it, j) => {
+          const iy = sy + j * rowH;
+          const ix = isA ? PAD + sideW - pad - divIcon : W - PAD - pad - sideW + pad;
+          if (it.img) ctx.drawImage(it.img, ix, iy, divIcon, divIcon);
+          else placeholder(ctx, it.name, ix, iy, divIcon);
+          ctx.font = `17px ${FONT}`;
+          ctx.fillStyle = TEXT;
+          ctx.textAlign = isA ? 'right' : 'left';
+          ctx.fillText(clip(ctx, it.name, sideW - pad - divIcon - 24), isA ? ix - 12 : ix + divIcon + 12, iy + divIcon / 2);
+        });
+      };
+      side(m.A, true);
+      side(m.B, false);
+      ctx.textAlign = 'left';
+      y += rh;
+    });
+    return top + height + 16;
+  };
+
   let y = 60 + Math.ceil(r.steps.length / cols) * (ch + gap) + 16;
+  if (matches.length) y = matchRows(y);
   for (const s of shared) y = mapCard(s.target, s.list, y);
   const colW = (W - 3 * PAD) / 2;
   const top = y + 8;
-  const ends = teams.map((t, i) => {
+  const ends = teams.every((t) => !t.picks.length && !t.bans.length) ? [y - 16] : teams.map((t, i) => {
     const x = PAD + i * (colW + PAD);
     ctx.font = `bold 18px ${FONT}`;
     ctx.fillStyle = TEAM_COLOUR[t.team.team];
@@ -214,9 +308,9 @@ export function finishedView(state: DraftState, viewer: Team | null): Node[] {
   const r = draftResults(state, viewer);
   const actions = canCopyImage()
     ? [copyButton('Copy result image', async () => {
-        const png = resultsImage(state, r);
+        const png = resultsImage(r);
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': png.then((b) => b ?? Promise.reject(new Error('no image'))) })]);
       })]
     : [];
-  return [finishedBar(state), summary(state, r), ...(actions.length ? [h('div', { className: 'actions result-actions' }, ...actions)] : [])];
+  return [finishedBar(state), summary(r), ...(actions.length ? [h('div', { className: 'actions result-actions' }, ...actions)] : [])];
 }

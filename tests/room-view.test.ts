@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
-import { parseRoute, roomHash, roomLink } from '../src/route';
+import { parseRoute, presetHash, roomHash, roomLink } from '../src/route';
 import { memoryDraftStore } from './memory-store';
 import { makePreset, sideTagging, step } from './fixtures';
 
@@ -13,6 +13,10 @@ describe('route parsing', () => {
 
   it('treats anything else as a builder share code', () => {
     expect(parseRoute('#abc123')).toEqual({ kind: 'builder', code: 'abc123' });
+  });
+
+  it('parses a short preset link', () => {
+    expect([parseRoute(presetHash('p1')), parseRoute('#preset/')]).toEqual([{ kind: 'preset', presetId: 'p1' }, { kind: 'invalid', reason: 'This preset link is incomplete.' }]);
   });
 
   it('rejects an incomplete room link', () => {
@@ -31,7 +35,7 @@ describe('route parsing', () => {
 describe('room view', () => {
   const setup = async () => {
     const { store } = memoryDraftStore();
-    const preset = makePreset([step('A', 'pick', 'maps', { blind: true, reveal: 'end' }), step('B', 'pick', 'maps')]);
+    const preset = makePreset([step('A', 'pick', 'divisions', { blind: true, reveal: 'end' }), step('B', 'pick', 'divisions')]);
     const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
     const a = room('ua');
     const b = room('ub');
@@ -77,9 +81,9 @@ describe('room view', () => {
     await b.setReady(true);
     const { root, dispose } = mount(a);
 
-    click(root, 'map-1');
+    click(root, 'cav');
     await flush();
-    click(root, 'Confirm map-1');
+    click(root, 'Confirm cav');
     await flush();
 
     expect(a.state?.history).toHaveLength(1);
@@ -90,7 +94,7 @@ describe('room view', () => {
     const { a, b } = await setup();
     await a.setReady(true);
     await b.setReady(true);
-    await a.act('map-1');
+    await a.act('cav');
     const { root, dispose } = mount(b);
 
     expect(root.querySelector('.history')!.textContent).toContain('(hidden)');
@@ -101,10 +105,10 @@ describe('room view', () => {
     const { a, b } = await setup();
     await a.setReady(true);
     await b.setReady(true);
-    await a.act('map-1');
+    await a.act('cav');
     const { root, dispose } = mount(a);
 
-    expect(root.querySelector('.history')!.textContent).toContain('map-1');
+    expect(root.querySelector('.history')!.textContent).toContain('cav');
     dispose();
   });
 
@@ -119,7 +123,7 @@ describe('room view', () => {
 });
 
 describe('room view guidance', () => {
-  const room = async (uid: string, want: 'A' | 'B' | null, preset = makePreset([step('A', 'pick', 'maps', { blind: true }), step('B', 'ban', 'maps')])) => {
+  const room = async (uid: string, want: 'A' | 'B' | null, preset = makePreset([step('A', 'pick', 'divisions', { blind: true }), step('B', 'ban', 'maps')])) => {
     const { store } = memoryDraftStore();
     const r = new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
     await r.open(want);
@@ -130,7 +134,7 @@ describe('room view guidance', () => {
     const dispose = mountRoom(root, r, now);
     return { root, dispose };
   };
-  const started = async (preset = makePreset([step('A', 'pick', 'maps', { blind: true }), step('B', 'ban', 'maps', { timer: 30 })])) => {
+  const started = async (preset = makePreset([step('A', 'pick', 'divisions', { blind: true }), step('B', 'ban', 'maps', { timer: 30 })])) => {
     const { store } = memoryDraftStore();
     const mk = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
     const [a, b, spec] = [mk('ua'), mk('ub'), mk('us')];
@@ -164,7 +168,7 @@ describe('room view guidance', () => {
     const { a } = await started();
     const { root } = view(a);
 
-    expect(root.querySelector('.turn')!.textContent).toBe('Team A to pick maps (blind)');
+    expect(root.querySelector('.turn')!.textContent).toBe('Team A to pick divisions (blind)');
   });
 
   it('tells the waiting captain whose turn it is', async () => {
@@ -237,7 +241,7 @@ describe('room view guidance', () => {
 
   it('announces turn changes politely and keeps the countdown outside the live region', async () => {
     const { a, b } = await started();
-    await a.act('map-1');
+    await a.act('cav');
     const { root } = view(b);
 
     const live = root.querySelector('.turn [role=status]')!;
@@ -247,7 +251,7 @@ describe('room view guidance', () => {
 
   it('updates the countdown every second without rebuilding the turn element', async () => {
     const { a, b } = await started();
-    await a.act('map-1');
+    await a.act('cav');
     let t = 1000;
     const { root, dispose } = view(b, () => t);
     const turnEl = root.querySelector('.turn')!;

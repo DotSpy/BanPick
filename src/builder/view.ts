@@ -1,17 +1,17 @@
 import type { IconSize, Preset, Step } from '../model';
-import { validatePreset } from '../schema';
+import { extractJson, validatePreset } from '../schema';
 import * as E from './edit';
 import { btn, h } from '../dom';
 import { glyph, type GlyphName } from '../glyph';
 import { itemIcon } from '../icon';
 import { linksPanel } from '../links';
-import type { Link } from '../route';
+import { presetHash, type Link } from '../route';
 import { stepWarnings } from './check';
 import { orderLane } from './order';
 import { decodePreset, encodePreset } from './share';
 import { poolSummary, stepSummary } from './summary';
 
-export type SaveResult = { ok: true; links: Link[] } | { ok: false; error: string };
+export type SaveResult = { ok: true; links: Link[]; presetId: string } | { ok: false; error: string };
 
 /** A preset the builder can start from ("Load from built-in"). */
 export interface Template {
@@ -54,8 +54,11 @@ const NO_DRAG = 'input, select, textarea, a, button.icon';
 const TEAMS = [{ value: 'A', label: 'Team A' }, { value: 'B', label: 'Team B' }];
 const PAGE = 50;
 
-/** Mounts the builder into `root`. `onSave` receives only validated presets. */
-export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, templates: Template[] = []) {
+/**
+ * Mounts the builder into `root`. `onSave` receives only validated presets.
+ * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Copy preset link gives the short link.
+ */
+export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, templates: Template[] = [], savedId: string | null = null) {
   let preset = initial;
   let clean = JSON.stringify(initial);
   let savedAt: number | null = null;
@@ -304,7 +307,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   const importJson = (text: string) => {
     jsonDraft = text;
     try {
-      const r = validatePreset(JSON.parse(text));
+      const r = validatePreset(JSON.parse(extractJson(text)));
       if (r.ok) return update(r.preset);
       jsonError = r.errors.map((e) => `${e.path || 'preset'}: ${e.message}`).join('; ');
     } catch (e) {
@@ -326,11 +329,14 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   const save = async (valid: Preset) => {
     say('Saving…');
     linksSlot.replaceChildren();
+    // Compare later edits with the editor state, not `valid`: validation fills defaults and reorders keys
+    const saving = JSON.stringify(preset);
     const r = await onSave!(valid);
     if (r.ok) {
-      clean = JSON.stringify(valid);
+      clean = saving;
       savedAt = Date.now();
       savedLinks = r.links;
+      savedId = r.presetId;
       say('Saved. Share these links:');
       linksSlot.replaceChildren(linksPanel(r.links));
     } else {
@@ -339,7 +345,12 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     render();
   };
 
-  const copyShareLink = async () => copyText(`${location.origin}${location.pathname}#${await encodePreset(preset)}`, 'Share link copied.');
+  const copyPresetLink = async () => {
+    const base = location.origin + location.pathname;
+    if (savedId && JSON.stringify(preset) === clean) return copyText(base + presetHash(savedId), 'Preset link copied.');
+    const done = onSave ? 'Preset link copied. It holds the whole preset; save first for a short link.' : 'Preset link copied.';
+    return copyText(`${base}#${await encodePreset(preset)}`, done);
+  };
 
   const tagBlock = () => {
     const { tag, values, images } = preset.tagging;
@@ -388,7 +399,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
       h('span', { className: 'bar-actions' },
         load,
         btn('Reset', () => update(JSON.parse(clean)), { className: 'ghost', disabled: !dirty, title: 'Go back to the last saved or loaded version' }),
-        btn('Copy share link', () => void copyShareLink(), { className: 'ghost' }),
+        btn('Copy preset link', () => void copyPresetLink(), { className: 'ghost' }),
         onSave ? btn('Save', () => valid && void save(valid), { disabled: !valid || !preset.name.trim(), title: reason }) : '',
         savedLinks && !dirty ? btn('Create room', () => void window.open(savedLinks![0].url, '_blank', 'noopener')) : ''),
     );
@@ -431,7 +442,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     get: () => preset,
     set: (next: Preset) => {
       clean = JSON.stringify(next);
-      savedAt = savedLinks = null;
+      savedAt = savedLinks = savedId = null;
       openPool = editItem = openStep = null;
       update(next);
     },

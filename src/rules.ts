@@ -1,21 +1,12 @@
-import type { Entry, IconSize, Item, Preset, Team, Turn } from './model';
+import type { Entry, IconSize, Item, Preset, Reveal, Team, Turn } from './model';
 import { turnsOf } from './turns';
 
-const locate = (preset: Preset, id: string) => {
-  for (const pool of Object.values(preset.pools)) {
-    const item = pool.items.find((i) => i.id === id);
-    if (item) return { item, pool };
-  }
-  return undefined;
-};
+/** Item ids are unique only within a pool. */
+export const findItem = (preset: Preset, pool: string, id: string) => preset.pools[pool]?.items.find((i) => i.id === id);
 
-export const findItem = (preset: Preset, id: string) => locate(preset, id)?.item;
-
-/** What to show for a chosen id: a tag value on a "choose" turn, otherwise a pool item. */
-export const choiceOf = (preset: Preset, action: Turn['action'], id: string): { item: Pick<Item, 'name' | 'image'> | undefined; size: IconSize } =>
-  action === 'choose' ? { item: { name: id, image: preset.tagging.images?.[id] }, size: 'medium' } : { item: findItem(preset, id), size: iconSizeOf(preset, id) };
-
-export const iconSizeOf = (preset: Preset, id: string): IconSize => locate(preset, id)?.pool.iconSize ?? 'medium';
+/** What to show for a chosen id: a tag value on a "choose" turn, otherwise an item of the turn's pool. */
+export const choiceOf = (preset: Preset, { action, target }: Pick<Turn, 'action' | 'target'>, id: string): { item: Pick<Item, 'name' | 'image'> | undefined; size: IconSize } =>
+  action === 'choose' ? { item: { name: id, image: preset.tagging.images?.[id] }, size: 'medium' } : { item: findItem(preset, target, id), size: preset.pools[target]?.iconSize ?? 'medium' };
 
 export const otherTeam = (t: Team): Team => (t === 'A' ? 'B' : 'A');
 
@@ -25,6 +16,25 @@ export type TagAssignment = Record<Team, string | null>;
 export interface Ctx {
   preset: Preset;
   history: Entry[];
+  reveals?: Reveal[];
+}
+
+const revealOf = (ctx: Ctx, position: number) => ctx.reveals?.find((r) => r.entry === position);
+
+/** History with the published reveals filled in. */
+export function resolvedHistory(ctx: Ctx): Entry[] {
+  return ctx.history.map((e, i) => {
+    const r = e.commit && !e.itemId ? revealOf(ctx, i) : undefined;
+    return r ? { ...e, itemId: r.itemId } : e;
+  });
+}
+
+/**
+ * What the acting team could know on `turn`: the other team's secret picks count only from the turn their reveal was published.
+ * Replay uses the same view, so moves made while a pick was hidden stay legal after it is revealed.
+ */
+function knownHistory(ctx: Ctx, turn: Turn): Entry[] {
+  return resolvedHistory(ctx).filter((e, i) => !ctx.history[i].commit || e.team === turn.team || (revealOf(ctx, i)?.at ?? Infinity) <= turn.index);
 }
 
 /** Tag value held by each team: fixed seats, or replayed from `choose` entries. Two values + forbid: the opponent gets the other value. */
@@ -71,7 +81,7 @@ export function isBanned(ctx: Ctx, turn: Turn, itemId: string, history: Entry[] 
 }
 
 export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
-  const { preset, history } = ctx;
+  const { preset } = ctx;
   if (!itemsFor(preset, turn).includes(itemId)) return false;
   const tags = tagsOf(ctx);
 
@@ -82,7 +92,7 @@ export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
   const owner = ownerOf(preset, turn);
   if (!passesRestriction(ctx, turn, itemId)) return false;
   const scope = preset.pools[turn.target].scope ?? 'global';
-  return !history.some((e) => {
+  return !knownHistory(ctx, turn).some((e) => {
     if (e.action === 'choose' || e.target !== turn.target || e.itemId !== itemId) return false;
     if (scope === 'global') return true;
     if (e.action === 'ban') return e.team !== owner;
@@ -109,5 +119,5 @@ export function isRevealed(ctx: Ctx, entry: Entry, current: Turn | null): boolea
 
 /** History as seen by `viewer` (null = spectator): hidden blind picks lose their itemId. */
 export function visibleHistory(ctx: Ctx, current: Turn | null, viewer: Team | null): Entry[] {
-  return ctx.history.map((e) => ((e.team === viewer || isRevealed(ctx, e, current)) ? e : { ...e, itemId: '' }));
+  return resolvedHistory(ctx).map((e) => ((e.team === viewer || isRevealed(ctx, e, current)) ? e : { ...e, itemId: '' }));
 }
