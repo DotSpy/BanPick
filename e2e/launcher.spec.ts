@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { newPreset } from '../src/builder/edit';
 import { expect, test } from './support/test';
 
 const TABS = ['Built-in presets', 'Preset builder', 'Build with AI'];
@@ -61,7 +62,6 @@ test('recently used keeps the last three and survives reload', async ({ page }) 
     await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
   }
   await page.goto('/');
-  await page.reload();
 
   const chips = page.locator('.recent').getByRole('button');
   await expect(page.getByRole('heading', { name: 'Recently used' })).toBeVisible();
@@ -83,8 +83,9 @@ test('width and theme persist and apply before first paint', async ({ page }) =>
   await expect(html).toHaveAttribute('data-theme', 'light');
   await expect(html).toHaveAttribute('data-width', 'compact');
 
-  await page.goto('/', { waitUntil: 'commit' });
-  await page.waitForFunction(() => document.documentElement.dataset.theme === 'light' && document.documentElement.dataset.width === 'compact');
+  await page.route(/\/src\/main\.ts/, (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Start a draft' })).toHaveCount(0);
   await expect(html).toHaveAttribute('data-theme', 'light');
   await expect(html).toHaveAttribute('data-width', 'compact');
 });
@@ -107,6 +108,7 @@ test('bad routes show the error box with a back link', async ({ page }) => {
 
   await page.goto('/#zzz');
   await expect(page.getByRole('heading', { name: 'Start a draft' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Preset builder' }).click();
-  await expect(page.getByRole('textbox', { name: 'Preset name' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Preset name' })).toHaveValue(newPreset().name);
 });
