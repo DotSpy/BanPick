@@ -1,5 +1,6 @@
 import type { Entry, Preset, Reveal, Team, Turn } from './model';
 import { availableList, isAvailable, resolvedHistory } from './rules';
+import { flipPending, type Flip } from './flip';
 import { turnsOf } from './turns';
 
 export interface TeamInfo {
@@ -26,6 +27,8 @@ export interface DraftState {
   selection?: { team: Team; itemId: string; random?: boolean } | null;
   history: Entry[];
   reveals?: Reveal[];
+  /** Coin flip for sides, agreed in the lobby; see src/flip.ts. */
+  flip?: Flip | null;
   teams: Record<Team, TeamInfo>;
   spectators: number;
   serverNow: number;
@@ -108,6 +111,7 @@ export function createState(id: string, preset: Preset, teamNames: { A: string; 
 export function setReady(state: DraftState, team: Team, ready: boolean, now: number): string | null {
   if (state.phase !== 'lobby') return 'Draft already started';
   if (!state.teams[team].connected) return 'Captain not connected';
+  if (ready && flipPending(state)) return 'Finish the coin flip first';
   state.teams[team].ready = ready;
   const { A, B } = state.teams;
   if (A.connected && A.ready && B.connected && B.ready) goto(state, 0, now);
