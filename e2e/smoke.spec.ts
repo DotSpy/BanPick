@@ -1,7 +1,7 @@
 import { validatePreset } from '../src/schema';
 import { roomFor } from './support/builder';
 import { presets } from './support/presets';
-import { startDraft, turn } from './support/room';
+import { act, history, startDraft, turn } from './support/room';
 import { expect, test } from './support/test';
 
 test('app loads the launcher', async ({ page }) => {
@@ -18,4 +18,6 @@ test('helpers: a saved preset opens a room where two captains start', async ({ p
   await startDraft(page, await player(), url);
   await expect(turn(page)).toContainText('Alice');
   await expect(turn(page)).toContainText('to ban heroes');
+  await act(page, 'H 1');
+  await expect(await history(page)).toHaveCount(1);
 });

@@ -31,7 +31,9 @@ export async function act(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: `Confirm ${name}` }).click();
 }
 
-export function history(page: Page): Locator {
+export async function history(page: Page): Promise<Locator> {
+  const log = page.locator('details.log');
+  if ((await log.getAttribute('open')) === null) await log.locator('summary').click();
   return page.locator('.history li');
 }
 

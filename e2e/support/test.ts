@@ -12,7 +12,7 @@ async function isolate(context: BrowserContext) {
 
 interface Fixtures {
   /** A new page in its own context, so it signs in as a new anonymous user. */
-  player: (name?: string) => Promise<Page>;
+  player: () => Promise<Page>;
   /** Closes the page and opens its URL in a new page of the same context (same user). */
   reopen: (page: Page) => Promise<Page>;
 }
