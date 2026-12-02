@@ -195,3 +195,27 @@ describe('draft documents', () => {
     expect(draftFromDoc(draftToDoc(s, 1)).ok).toBe(false);
   });
 });
+
+describe('coin flip in draft documents', () => {
+  const lobbyState = () => createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0);
+
+  it('keeps the coin flip outside the state blob', () => {
+    const s = lobbyState();
+    s.flip = { by: 'A', commit: 'c'.repeat(64), accept: '1', acceptedAt: 5 };
+
+    const doc = draftToDoc(s, 0);
+    const loaded = draftFromDoc(doc);
+
+    expect(doc.flip).toEqual(s.flip);
+    expect(JSON.parse(doc.state).flip).toBeUndefined();
+    expect(loaded.ok && loaded.value.flip).toEqual(s.flip);
+  });
+
+  it('leaves the flip key out when there is none, so older drafts see no changed key', () => {
+    const doc = draftToDoc(lobbyState(), 0);
+    const loaded = draftFromDoc(doc);
+
+    expect('flip' in doc).toBe(false);
+    expect(loaded.ok && 'flip' in loaded.value).toBe(false);
+  });
+});
