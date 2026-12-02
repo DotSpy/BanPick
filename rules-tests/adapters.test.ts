@@ -100,6 +100,20 @@ describe('firestoreDraftStore against the emulator', () => {
 
     await waitFor(() => (seen as DraftDoc | null)?.ownerA === 'u1');
   });
+
+  it('transact removes a flip the new document no longer has', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const store = firestoreDraftStore(ctx.firestore());
+      await store.create('r', { ...newDraft(), flip: { by: 'A', commit: 'c'.repeat(64) } });
+
+      await store.transact('r', (cur) => {
+        const { flip: _, ...rest } = cur!;
+        return rest;
+      });
+
+      expect((await getDoc(doc(ctx.firestore(), 'drafts/r'))).data()).not.toHaveProperty('flip');
+    });
+  });
 });
 
 describe('Room over Firestore', () => {

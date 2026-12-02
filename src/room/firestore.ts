@@ -1,4 +1,4 @@
-import { doc, onSnapshot, runTransaction, Timestamp, type Firestore } from 'firebase/firestore';
+import { deleteField, doc, onSnapshot, runTransaction, Timestamp, type Firestore } from 'firebase/firestore';
 import { DRAFT_TTL_MS, type DraftDoc } from '../persist/docs';
 import type { DraftStore } from './room';
 
@@ -17,7 +17,8 @@ export function firestoreDraftStore(db: Firestore): DraftStore {
       runTransaction(db, async (tx) => {
         const snap = await tx.get(ref(id));
         const next = change(snap.exists() ? (snap.data() as DraftDoc) : null);
-        if (next) tx.update(ref(id), { ...next });
+        // update keeps fields the new document leaves out, so a dropped coin flip has to be deleted explicitly
+        if (next) tx.update(ref(id), { ...next, ...(snap.data()?.flip && !next.flip ? { flip: deleteField() } : {}) });
       }),
   };
 }
