@@ -11,7 +11,8 @@ by the coin flip, and only then are seats A and B assigned.
 ## Goals
 
 - A name is required to join as captain. Spectators can still watch without one.
-- The first two people to join are the captains. Others only watch.
+- Each visitor chooses **Join as captain** or **Watch**. Captain is offered only while fewer than two captains have
+  joined; a watcher stays a watcher, even when a captain slot frees up later.
 - With two captains in, the lobby offers **🪙 Flip a coin** and **Pick sides**.
 - **Pick sides:** either captain clicks "I'll play Team A" or "I'll play Team B". The other gets the remaining side.
 - After sides were picked by hand, either captain may still propose a coin flip until both are ready. The flip result
@@ -87,12 +88,15 @@ interface Flip {
 - **Before sides are settled:** the captain is removed from `captains`, and an unaccepted flip is cleared. The next
   person to join becomes the second captain.
 - **After sides are settled:** the captain's seat is freed and they are removed from `captains`. The remaining captain
-  keeps their side. The next joiner takes the free seat directly (they are appended to `captains` and seated in one
-  write). *(My call: re-opening sides would let the remaining captain re-pick after seeing who joined.)*
+  keeps their side. The next visitor who chooses **Join as captain** takes the free seat directly (appended to
+  `captains` and seated in one write); people already watching stay watchers. *(Sides are not re-opened: the remaining
+  captain could otherwise re-pick after seeing who joined.)*
+- **Closing the tab is not leaving.** A captain keeps their place until they click **Leave**; reopening the link in the
+  same browser (same anonymous uid) reconnects them as that captain.
 - **An accepted flip stays** through leaving, as now:
   - If the proposer leaves before revealing, the forfeit still applies.
-  - If the winner leaves before choosing a side, the remaining captain may choose. *(My call: the winner gave up the
-    choice by leaving; otherwise the lobby is stuck.)*
+  - The flip winner cannot click **Leave** until they have chosen a side, so the lobby waits for them: if they close
+    the tab, the choice waits until they reconnect. The lobby shows "Waiting for {winner} to choose a side".
 
 ## Rules (`firestore.rules`)
 
@@ -117,8 +121,9 @@ interface Flip {
   - **accept:** the caller is the other current captain and writes `acceptedBy == auth.uid`.
   - **forfeit:** `acceptedBy == auth.uid`.
   - **reveal:** `by == auth.uid`.
-  - **choose side:** the caller is `flipWinner` (or the remaining captain if the winner left). The new owners are
-    exactly winner → `side` and the other captain → the other seat, regardless of the previous owners.
+  - **choose side:** the caller is `flipWinner`. The new owners are exactly winner → `side` and the other captain →
+    the other seat, regardless of the previous owners.
+- **leave** (above) is refused for the flip winner while the flip has a result but no `side`.
 - **start (lobby → drafting):** both owners are set, and the flip is null or has `side`.
 - **Compatibility:**
   - Drafts stored before this change have no `captains` field. The loader treats their seated owners as the captains
@@ -133,7 +138,7 @@ client-side only, as today.
 
 - **Name and join:**
   - The name field is followed by **Join as captain**, disabled until a name is entered, and **Watch**.
-  - Once two captains are in, a visitor sees only "Watching · 2 captains joined".
+  - Once two captains are in, **Join as captain** is replaced by "2 captains joined"; visitors can still **Watch**.
 - **Captains list before sides are settled:** "Alice" and "Bob" (with "(you)"), with no team colours.
 - **Sides panel** (when 2 captains and not settled):
   - Shows **I'll play Team A**, **I'll play Team B**, **🪙 Flip a coin** (to captains) and the coin-flip states as now.
@@ -149,7 +154,7 @@ client-side only, as today.
 - **Unit (`tests/flip.test.ts`, a new `tests/captains.test.ts`):**
   - join limits; leave before and after settling;
   - hand pick, then a flip overriding it;
-  - the winner leaving;
+  - the winner unable to leave before choosing;
   - compatibility derivation for old drafts.
 - **Room tests:** two browsers join → pick sides; join → flip → choose; a third visitor is a spectator; leave and
   rejoin.
@@ -169,7 +174,7 @@ client-side only, as today.
 ## Calls I made (check these)
 
 - A newcomer after settling takes the free seat directly, and sides are not re-opened.
-- If the flip winner leaves before choosing, the remaining captain chooses.
+- The flip winner cannot leave before choosing a side; a closed tab simply waits for them to reconnect.
 - Drafts that were already seated stay valid and count as settled.
 - After a hand pick, either captain (not only the one who got the remaining side) may propose the flip.
 
