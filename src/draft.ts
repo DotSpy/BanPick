@@ -175,7 +175,7 @@ export function verifyState(state: DraftState): string | null {
     if (!e.auto && owner !== null && e.by !== owner) {
       return `${state.teams[e.team].name} "${e.action} ${e.target}" at step ${e.index + 1} was not requested by its seat owner`;
     }
-    if (e.random && !turn.random) return `Entry ${e.index + 1} is marked random but the step does not allow it`;
+    if (e.random && !turn.random && !e.auto) return `Entry ${e.index + 1} is marked random but the step does not allow it`;
     if (e.commit && !turn.blind) return `Entry ${e.index + 1} is secret but its step is not blind`;
     const revealed = e.commit ? state.reveals?.find((r) => r.entry === position)?.itemId : e.itemId;
     const err = revealed === undefined ? applyCommit(fresh, e.team, e.commit!, 0, e.auto) : applyPick(fresh, e.team, revealed, 0, e.auto, e.random);

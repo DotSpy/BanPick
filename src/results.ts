@@ -13,6 +13,8 @@ export interface Choice {
   by?: string;
   /** How a division in a match was picked. */
   order?: PickOrder;
+  /** Drawn at random: by the captain's Random button or by the timer. */
+  random?: boolean;
 }
 export interface Group {
   target: string;
@@ -43,14 +45,14 @@ export interface DraftResults {
   teams: [TeamResult, TeamResult];
   durationMs: number | null;
   finishedAt: number | null;
-  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string; image?: string }[];
+  steps: { index: number; team: Team; action: Turn['action']; id: string; label: string; image?: string; random?: boolean }[];
 }
 
 const TEAMS: Team[] = ['A', 'B'];
 const choiceFor = (state: DraftState, e: Entry): Choice => {
   if (!e.itemId) return { id: '', name: 'Not revealed' };
   const { item, size } = choiceOf(state.preset, e, e.itemId);
-  return { id: e.itemId, name: item?.name ?? e.itemId, ...(item?.image ? { image: item.image } : {}), ...(size !== 'medium' ? { size } : {}) };
+  return { id: e.itemId, name: item?.name ?? e.itemId, ...(item?.image ? { image: item.image } : {}), ...(size !== 'medium' ? { size } : {}), ...(e.random ? { random: true } : {}) };
 };
 
 /** Pools that `matches` covers: their picks are shown per map instead of in the shared card and team columns. */
@@ -129,7 +131,7 @@ export function draftResults(state: DraftState, viewer: Team | null = null): Dra
     finishedAt: state.finishedAt,
     steps: entries.map((e) => {
       const c = choiceFor(state, e);
-      return { index: e.index, team: e.team, action: e.action, id: e.itemId, label: c.name, ...(c.image ? { image: c.image } : {}) };
+      return { index: e.index, team: e.team, action: e.action, id: e.itemId, label: c.name, ...(c.image ? { image: c.image } : {}), ...(c.random ? { random: true } : {}) };
     }),
   };
 }
