@@ -77,7 +77,8 @@ interface Flip {
    are filled from `captainNames`. Sides are now settled. Allowed only while sides are not settled and no flip is
    pending.
 4. **Coin flip** (as today, by uid):
-   - It can be proposed while sides are not settled, or after a hand pick, until either captain is ready.
+   - It can be proposed while sides are not settled, or after a hand pick, until the draft starts (proposing clears
+     both Ready flags).
    - The rest is unchanged: accept, auto-reveal, a 15 s forfeit with a visible countdown, and the spinning coin.
    - The winner chooses a side, which assigns both seats exactly as a hand pick would and overrides any hand pick.
    - There is one flip per lobby, and an accepted flip is never cleared.
@@ -146,7 +147,7 @@ client-side only, as today.
 - **After settling:**
   - The existing seat cards with team colours, Ready and Leave.
   - A line: "Alice took Team A" (hand pick) or the flip result.
-  - Until someone is ready, the other captain also sees **🪙 Ask for a coin flip**.
+  - Until the draft starts, both captains also see **🪙 Ask for a coin flip** (if no flip happened yet).
 - **Coin animation and countdown:** unchanged.
 
 ## Testing
