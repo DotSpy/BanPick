@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPick, currentTurn, type DraftState } from '../src/draft';
 import type { Team } from '../src/model';
-import { availableList, pickersOf, shownList, visibleHistory } from '../src/rules';
+import { availableList, pickersOf, shownList, sideSections, visibleHistory } from '../src/rules';
 import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 const options = (s: DraftState) => availableList(s, currentTurn(s)!);
@@ -167,5 +167,41 @@ describe('shown options', () => {
     applyPick(s, 'A', 'map-2', 0, false);
 
     expect(shown(s, 'B')).not.toContain('map-2');
+  });
+});
+
+describe('side sections', () => {
+  const sided = () => started(makePreset([step('A', 'choose', 'side'), step('A', 'ban', 'divisions', { restrict: 'tag' }), step('B', 'ban', 'divisions', { restrict: 'tag' })], { tagging: sideTagging() }));
+  const view = (s: DraftState, viewer: Team | null) => sideSections(s, currentTurn(s)!, visibleHistory(s, currentTurn(s)!, viewer), viewer)!.map((x) => [x.tag, x.current, x.ids]);
+  const onBsBan = () => {
+    const s = sided();
+    applyPick(s, 'A', 'nato', 0, false);
+    applyPick(s, 'A', 'gd', 0, false);
+    return s;
+  };
+
+  it('puts the side a captain bans from first on their own ban step', () => {
+    const s = sided();
+    applyPick(s, 'A', 'nato', 0, false);
+
+    expect(view(s, 'A')).toEqual([['pact', true, ['gd', 'tank']], ['nato', false, ['cav', 'ranger']]]);
+  });
+
+  it('keeps the same order for that captain on the opponent step', () => {
+    expect(view(onBsBan(), 'A')).toEqual([['pact', false, ['gd', 'tank']], ['nato', true, ['cav', 'ranger']]]);
+  });
+
+  it('puts the side the other captain bans from first for them', () => {
+    expect(view(onBsBan(), 'B')[0]).toEqual(['nato', true, ['cav', 'ranger']]);
+  });
+
+  it('puts the step side first for spectators', () => {
+    expect(view(onBsBan(), null).map((x) => x[0])).toEqual(['nato', 'pact']);
+  });
+
+  it('is null on steps without a side restriction', () => {
+    const s = started(makePreset([step('A', 'pick', 'maps')]));
+
+    expect(sideSections(s, currentTurn(s)!, s.history, 'A')).toBeNull();
   });
 });

@@ -295,7 +295,9 @@ export class Room {
         if (!turn || !st.deadline || st.confirm || now < st.deadline) return 'not due';
         if (st.pausing) return resumeFromPause(st, now);
         const id = autoChoice(st);
-        return id ? applyPick(st, turn.team, id, now, true, st.selection?.itemId === id && !!st.selection.random) : 'nothing to pick';
+        // The captain's own selection keeps its own flag; anything else was drawn at random by the timer
+        const kept = st.selection?.team === turn.team && st.selection.itemId === id;
+        return id ? applyPick(st, turn.team, id, now, true, kept ? !!st.selection!.random : true) : 'nothing to pick';
       });
     } finally {
       this.ticking = false;

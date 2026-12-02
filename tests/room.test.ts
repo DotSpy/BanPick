@@ -249,6 +249,38 @@ describe('room', () => {
     expect(b.state?.history).toMatchObject([{ itemId: 'map-2', auto: true }]);
   });
 
+  it('marks a timer pick drawn at random with the dice flag', async () => {
+    const s = setup();
+    const { b } = await startDraft(s);
+    s.clock.t += 31_000;
+
+    await b.tick();
+
+    expect(b.state?.history).toMatchObject([{ auto: true, random: true }]);
+  });
+
+  it('does not mark the selected item confirmed by the timer as random', async () => {
+    const s = setup();
+    const { a, b } = await startDraft(s);
+    await a.select('map-2');
+    s.clock.t += 31_000;
+
+    await b.tick();
+
+    expect(b.state?.history[0].random).toBeFalsy();
+  });
+
+  it('keeps a draft with a random timer pick valid for the next move', async () => {
+    const s = setup();
+    const { a, b } = await startDraft(s);
+    s.clock.t += 31_000;
+    await b.tick();
+
+    await b.act(b.state!.history[0].itemId === 'map-1' ? 'map-2' : 'map-1');
+
+    expect([a.notice, b.notice, b.state?.history.length]).toEqual([null, null, 2]);
+  });
+
   it('advances only once when two browsers tick the same overdue timer', async () => {
     const s = setup();
     const { a, b } = await startDraft(s);

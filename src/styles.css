@@ -458,6 +458,11 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
 .items button.picked:disabled { opacity: 1; background: transparent; }
 .items button.picked .tile-name { opacity: 0.45; }
 .items button.picked .icon-img, .items button.picked .icon-fallback { opacity: 0.5; filter: grayscale(1); }
+/* Side sections on side-restricted steps: the other side's tiles are shown greyed for the whole picture */
+.items-heading { margin: var(--s-3) 0 var(--s-1); font-size: var(--fs-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.items-heading.current { color: var(--text); }
+.items button.off-side { color: var(--muted); cursor: not-allowed; }
+.items button.off-side .icon-img, .items button.off-side .icon-fallback { opacity: 0.5; filter: grayscale(1); }
 .items button:has(.pick-badges) { position: relative; }
 .pick-badges { position: absolute; top: 2px; left: 2px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; }
 .pick-badge { padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; background: var(--surface); font-size: 0.6rem; font-weight: 700; line-height: 1.4; letter-spacing: 0.03em; white-space: nowrap; }

@@ -5,7 +5,7 @@ import { itemIcon } from '../icon';
 import { finishedView } from '../results-view';
 import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
-import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, visibleHistory } from '../rules';
+import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, sideSections, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
 import { flipPending } from '../flip';
@@ -67,13 +67,15 @@ const tileIcon = (item: Parameters<typeof itemIcon>[0], size: IconSize, key: str
 const pickLabel = (team: Team, viewer: Team | null) => (viewer === null ? `${team} PICK` : team === viewer ? 'YOUR PICK' : 'OPPONENT PICK');
 
 /** `history` is the viewer's view of it, so a hidden blind pick gets no badge. */
-function itemButton(s: DraftState, turn: Turn, id: string, disabled: boolean, selected: boolean, onClick: () => void, history: Entry[], viewer: Team | null) {
+/** `offSide`: a tile of the side this step does not act on, shown for the whole picture and never clickable. */
+function itemButton(s: DraftState, turn: Turn, id: string, disabled: boolean, selected: boolean, onClick: () => void, history: Entry[], viewer: Team | null, offSide = false) {
   const { item, size } = choiceOf(s.preset, turn, id);
-  const available = isAvailable(s, turn, id);
+  const available = !offSide && isAvailable(s, turn, id);
   const banned = !available && isBanned(s, turn, id, history);
-  const picked = !available && !banned;
-  const state = banned ? 'banned ' : picked ? 'picked ' : '';
-  const badges = pickersOf(turn, id, history).map((t) => h('span', { className: `pick-badge team-${t}`, textContent: pickLabel(t, viewer) }));
+  const pickers = pickersOf(turn, id, history);
+  const picked = !available && !banned && (!offSide || pickers.length > 0);
+  const state = banned ? 'banned ' : picked ? 'picked ' : offSide ? 'off-side ' : '';
+  const badges = pickers.map((t) => h('span', { className: `pick-badge team-${t}`, textContent: pickLabel(t, viewer) }));
   return h('button', { type: 'button', disabled: disabled || !available, className: `${selected ? 'selected ' : ''}${state}tile-${size}`.trim(), ariaPressed: String(selected), title: item?.name ?? id, onclick: onClick },
     ...(badges.length ? [h('span', { className: 'pick-badges' }, ...badges)] : []),
     tileIcon(item, size, `${turn.action}:${turn.target}:${id}:${size}`), h('span', { className: 'tile-name', textContent: item?.name ?? id }));
@@ -250,15 +252,31 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
         search.value = '';
         lastStep = turn.step;
       }
-      const tabs = tabValues(s.preset, turn, shown);
-      const options = filterIds(s.preset, turn, shown, filter);
+      const sections = sideSections(s, turn, seen, viewer);
+      const tabs = sections ? sections.map((x) => x.tag) : tabValues(s.preset, turn, shown);
+      const total = sections ? sections.reduce((n, x) => n + x.ids.length, 0) : shown.length;
       const refocus = document.activeElement === search;
-      if (tabs.length || shown.length > SEARCH_FROM) body.push(filterBar(tabs));
+      if (tabs.length || total > SEARCH_FROM) body.push(filterBar(tabs));
       const sel = room.selection;
-      const tiles = options.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer));
-      if (turn.random) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
-      body.push(h('div', { className: shown.length <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles));
-      if (!options.length) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));
+      const grid = (ids: string[], size: number, offSide: boolean) => {
+        const tiles = ids.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide));
+        if (turn.random && !offSide) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
+        return h('div', { className: size <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles);
+      };
+      let matched = 0;
+      if (sections) {
+        const tab = tabs.includes(filter.tab ?? '') ? filter.tab : null;
+        for (const sec of sections.filter((x) => tab === null || x.tag === tab)) {
+          const ids = filterIds(s.preset, turn, sec.ids, { query: filter.query, tab: null });
+          matched += ids.length;
+          body.push(h('h3', { className: `items-heading${sec.current ? ' current' : ''}`, textContent: `${sec.tag.toUpperCase()} · ${sec.current ? 'this step' : 'not this step'}` }), grid(ids, sec.ids.length, !sec.current));
+        }
+      } else {
+        const options = filterIds(s.preset, turn, shown, filter);
+        matched = options.length;
+        body.push(grid(options, shown.length, false));
+      }
+      if (!matched) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));
       if (myTurn && sel) body.push(btn(sel.random ? 'Confirm random pick' : `Confirm ${nameOf(s, turn, sel.itemId)}`, () => void room.act(sel.itemId), { className: `commit ${turn.action}` }));
       afterRender = () => refocus && search.focus();
     } else if (!inLobby) {

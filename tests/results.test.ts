@@ -51,6 +51,17 @@ describe('draftResults', () => {
     expect(r.steps.map((s) => [s.action, s.id, s.label])).toEqual([['choose', 'nato', 'nato'], ['ban', 'map-1', 'map-1'], ['pick', 'map-2', 'map-2'], ['pick', 'cav', 'cav'], ['pick', 'gd', 'gd']]);
   });
 
+  it('marks items drawn at random, in the matches, the team columns and the step list', () => {
+    const s = started(makePreset([step('A', 'ban', 'maps'), step('B', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions')]));
+    applyPick(s, 'A', 'map-1', 0, true, true);
+    applyPick(s, 'B', 'map-2', 0, false);
+    applyPick(s, 'A', 'cav', 0, true, true);
+    applyPick(s, 'B', 'gd', 0, false);
+    const r = draftResults(s);
+
+    expect([r.matches[0].A[0].random, r.matches[0].B[0].random, r.teams[0].groups[0].bans[0].random, r.steps.map((x) => !!x.random)]).toEqual([true, undefined, true, [true, false, true, false]]);
+  });
+
   it('measures the duration from start to finish', () => {
     const s = finished(372000);
     s.startedAt = 0;
@@ -173,7 +184,7 @@ describe('random picks', () => {
   it('names a random pick in the results once the draft is finished', () => {
     const r = draftResults(withRandom(true));
 
-    expect(r.teams[0].groups[0].bans).toEqual([{ id: 'map-1', name: 'map-1' }]);
+    expect(r.teams[0].groups[0].bans).toEqual([{ id: 'map-1', name: 'map-1', random: true }]);
   });
 });
 
