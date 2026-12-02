@@ -211,7 +211,9 @@ describe('room view guidance', () => {
   });
 
   it('marks an open seat in the lobby', async () => {
-    const { root } = view(await room('ua', 'A'));
+    const r = await room('ua', 'A');
+    await r.leave();
+    const { root } = view(r);
 
     expect(root.querySelector('.seat.open')).not.toBeNull();
   });
@@ -346,131 +348,131 @@ describe('room view guidance', () => {
   });
 });
 
-describe('seat choice', () => {
-  const setup = async (taken: ('A' | 'B')[] = []) => {
+describe('joining the lobby', () => {
+  const setup = async (captains: string[] = []) => {
     const { store } = memoryDraftStore();
     const preset = makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps')]);
     const mk = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
-    for (const t of taken) await mk('u' + t).open(t);
+    for (const name of captains) {
+      const r = mk(`u-${name}`);
+      await r.open();
+      await r.joinCaptain(name);
+    }
     const visitor = mk('visitor');
-    await visitor.open(null);
+    await visitor.open();
     const root = document.createElement('div');
     mountRoom(root, visitor);
-    return { root, visitor };
+    return { root, visitor, mk };
   };
-  const takeButtons = (root: HTMLElement) => [...root.querySelectorAll('.seat-card button.take')].map((b) => b.closest('.seat-card')!.querySelector('h3')!.textContent);
   const flush = () => new Promise((r) => setTimeout(r, 0));
-  const press = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
+  const button = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === label) as HTMLButtonElement | undefined;
+  const typeName = (root: HTMLElement, name: string) => {
+    const input = root.querySelector<HTMLInputElement>('form.name input')!;
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+  };
 
-  it('offers a Take seat button on each open seat card', async () => {
+  it('enables Join as captain only once a name is typed', async () => {
     const { root } = await setup();
+    expect(button(root, 'Join as captain')!.disabled).toBe(true);
 
-    expect(takeButtons(root)).toEqual(['Team A', 'Team B']);
+    typeName(root, 'Ada');
+
+    expect(button(root, 'Join as captain')!.disabled).toBe(false);
   });
 
-  it('offers no Take seat button on a taken seat and shows its owner', async () => {
-    const { root } = await setup(['A']);
-
-    expect([takeButtons(root), root.querySelector('.seat-card.team-A .seat-status')!.textContent]).toEqual([['Team B'], 'Team A']);
-  });
-
-  it('claims the chosen seat', async () => {
+  it('joins as a captain with the typed name, without a side', async () => {
     const { root, visitor } = await setup();
+    typeName(root, 'Ada');
 
-    root.querySelector<HTMLButtonElement>('.seat-card.team-B button.take')!.click();
+    button(root, 'Join as captain')!.click();
     await flush();
 
-    expect(visitor.role).toBe('B');
+    expect([visitor.isCaptain, visitor.role, root.querySelector('.captain-card')!.textContent]).toEqual([true, 'spec', expect.stringContaining('Ada (you)')]);
   });
 
-  it('joins with the typed name', async () => {
-    const { root, visitor } = await setup();
-    root.querySelector<HTMLInputElement>('form.name input')!.value = 'Ada';
+  it('offers only Watch once two captains have joined', async () => {
+    const { root } = await setup(['Alice', 'Bob']);
 
-    root.querySelector<HTMLButtonElement>('.seat-card.team-A button.take')!.click();
-    await flush();
-
-    expect(visitor.state!.teams.A.name).toBe('Ada');
+    expect([button(root, 'Join as captain'), !!button(root, 'Watch'), root.textContent]).toEqual([undefined, true, expect.stringContaining('2 captains joined')]);
   });
 
-  it('hides the seat buttons and the name field after Watch and keeps the viewer a spectator', async () => {
+  it('keeps a watcher a spectator and hides the name field', async () => {
     const { root, visitor } = await setup();
 
-    press(root, 'Watch');
+    button(root, 'Watch')!.click();
 
-    expect([takeButtons(root), root.querySelector<HTMLElement>('form.name')!.hidden, visitor.role]).toEqual([[], true, 'spec']);
+    expect([root.querySelector<HTMLElement>('form.name')!.hidden, visitor.role, visitor.isCaptain]).toEqual([true, 'spec', false]);
   });
 
-  it('lets a watcher go back to choosing a seat in the lobby', async () => {
+  it('lets a watcher go back to joining in the lobby', async () => {
     const { root } = await setup();
-    press(root, 'Watch');
+    button(root, 'Watch')!.click();
 
-    press(root, 'Choose a seat');
+    button(root, 'Join instead')!.click();
 
-    expect(takeButtons(root)).toEqual(['Team A', 'Team B']);
+    expect(button(root, 'Join as captain')).toBeDefined();
   });
 
-  it('shows no Take seat buttons to a seated captain', async () => {
-    const { root, visitor } = await setup();
-    await visitor.claim('A');
+  it('lets a captain leave before sides are settled', async () => {
+    const { root, visitor } = await setup(['Alice']);
+    await visitor.joinCaptain('Ada');
 
-    expect(takeButtons(root)).toEqual([]);
-  });
-
-  it('shows the choice again after a captain leaves the seat', async () => {
-    const { root, visitor } = await setup();
-    await visitor.claim('A');
-
-    press(root, 'Leave seat');
+    button(root, 'Leave')!.click();
     await flush();
 
-    expect(takeButtons(root)).toEqual(['Team A', 'Team B']);
+    expect(visitor.isCaptain).toBe(false);
   });
 });
 
 describe('captain name form', () => {
-  const seated = async (want: 'A' | null) => {
+  const joined = async () => {
     const { store } = memoryDraftStore();
     const room = new Room({ store, roomId: 'r', preset: makePreset([step('A', 'ban', 'maps')]), uid: 'ua', now: () => 1000 });
-    await room.open(want);
+    await room.open();
     const root = document.createElement('div');
     mountRoom(root, room);
+    await room.joinCaptain('Alice');
     return { room, root, form: root.querySelector('form')!, input: root.querySelector('form.name input')! as HTMLInputElement };
   };
 
-  it('is shown empty to a visitor choosing a seat', async () => {
-    const { form, input } = await seated(null);
+  it('is shown empty to a visitor', async () => {
+    const { store } = memoryDraftStore();
+    const room = new Room({ store, roomId: 'r', preset: makePreset([step('A', 'ban', 'maps')]), uid: 'ua', now: () => 1000 });
+    await room.open();
+    const root = document.createElement('div');
+    mountRoom(root, room);
 
-    expect([form.hidden, input.value]).toEqual([false, '']);
+    expect([root.querySelector<HTMLElement>('form')!.hidden, root.querySelector<HTMLInputElement>('form.name input')!.value]).toEqual([false, '']);
   });
 
-  it('is shown to a seated captain with the current name', async () => {
-    const { form, input } = await seated('A');
+  it('is shown to a captain with their name', async () => {
+    const { form, input } = await joined();
 
-    expect([form.hidden, input.value]).toEqual([false, 'Team A']);
+    expect([form.hidden, input.value]).toEqual([false, 'Alice']);
   });
 
   it('has no Set name button', async () => {
-    const { root } = await seated('A');
+    const { root } = await joined();
 
     expect([...root.querySelectorAll('button')].some((b) => b.textContent === 'Set name')).toBe(false);
   });
 
-  it('renames the seat when the field changes', async () => {
-    const { room, input } = await seated('A');
+  it('renames the captain when the field changes', async () => {
+    const { room, input } = await joined();
     input.value = 'Ada';
 
     input.dispatchEvent(new Event('change'));
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(room.state!.teams.A.name).toBe('Ada');
+    expect(room.state!.captainNames!.ua).toBe('Ada');
   });
 
   it('keeps what the captain is typing across live updates', async () => {
-    const { room, input } = await seated('A');
+    const { room, input } = await joined();
     input.value = 'Ad';
 
-    await room.setReady(true);
+    await room.setName('Alice B');
 
     expect(input.value).toBe('Ad');
   });
@@ -521,7 +523,7 @@ describe('lobby card', () => {
     expect(root.querySelector<HTMLElement>('.share')!.hidden).toBe(true);
   });
 });
-describe('coin flip panel', () => {
+describe('sides panel', () => {
   const setup = async () => {
     const { store } = memoryDraftStore();
     const preset = makePreset([step('A', 'ban', 'maps')]);
@@ -529,8 +531,10 @@ describe('coin flip panel', () => {
     const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => clock.now });
     const a = room('ua');
     const b = room('ub');
-    await a.open('A', 'Alice');
-    await b.open('B', 'Bob');
+    await a.open();
+    await b.open();
+    await a.joinCaptain('Alice');
+    await b.joinCaptain('Bob');
     return { a, b, room, clock };
   };
   const mount = (r: Room, now: () => number = () => 1000) => {
@@ -542,20 +546,44 @@ describe('coin flip panel', () => {
   const button = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((x) => x.textContent === label) as HTMLButtonElement | undefined;
   const settle = () => new Promise((r) => setTimeout(r, 20));
 
-  it('offers a seated captain to propose once both seats are taken', async () => {
+  it('offers both captains a side or a coin flip', async () => {
     const { a } = await setup();
 
-    expect(buttons(mount(a))).toContain('Propose coin flip');
+    expect(buttons(mount(a))).toEqual(expect.arrayContaining(["I'll play Team A", "I'll play Team B", '\u{1FA99} Flip a coin']));
   });
 
-  it('asks the other captain to accept or decline, and blocks Ready meanwhile', async () => {
+  it('tells spectators the captains are settling sides', async () => {
+    const { room } = await setup();
+    const spec = room('us');
+    await spec.open();
+
+    expect(mount(spec).textContent).toContain('Captains are settling sides');
+  });
+
+  it('seats both captains on a hand pick and still offers a coin flip', async () => {
+    const { a, b } = await setup();
+    const root = mount(b);
+
+    button(root, "I'll play Team A")!.click();
+    await settle();
+
+    expect([b.role, root.textContent, buttons(root)]).toEqual(['A', expect.stringContaining('Sides picked: Bob is Team A, Alice is Team B'), expect.arrayContaining(['\u{1FA99} Ask for a coin flip', 'Ready'])]);
+    expect(a.role).toBe('B');
+  });
+
+  it('asks the other captain to accept or decline', async () => {
     const { a, b } = await setup();
     await a.proposeFlip();
 
-    const root = mount(b);
+    expect(buttons(mount(b))).toEqual(expect.arrayContaining(['Accept', 'Decline']));
+  });
 
-    expect(buttons(root)).toEqual(expect.arrayContaining(['Accept', 'Decline']));
-    expect(button(root, 'Ready')!.disabled).toBe(true);
+  it('blocks Ready while a flip asked for after a hand pick is pending', async () => {
+    const { a, b } = await setup();
+    await a.pickSide('A');
+    await a.proposeFlip();
+
+    expect(button(mount(b), 'Ready')!.disabled).toBe(true);
   });
 
   it('shows a countdown while waiting for the reveal', async () => {
@@ -564,12 +592,10 @@ describe('coin flip panel', () => {
     a.dispose();
     await b.acceptFlip();
 
-    const text = mount(b, () => 4000).textContent;
-
-    expect(text).toContain("Waiting for Alice's coin… 12s · if it doesn't arrive, Bob wins the flip");
+    expect(mount(b, () => 4000).textContent).toContain("Waiting for Alice's coin\u2026 12s \u00b7 if it doesn't arrive, Bob wins the flip");
   });
 
-  it('says when the proposer’s coin did not arrive', async () => {
+  it('says when the proposer\u2019s coin did not arrive', async () => {
     const { a, b, clock } = await setup();
     await a.proposeFlip();
     a.dispose();
@@ -579,12 +605,12 @@ describe('coin flip panel', () => {
 
     const root = mount(b);
 
-    expect(root.textContent).toContain("Alice's coin didn't arrive · Bob wins the flip");
+    expect(root.textContent).toContain("Alice's coin didn't arrive \u00b7 Bob wins the flip");
     expect(root.querySelector('.coin.spin')).toBeNull();
     expect(buttons(root)).toEqual(expect.arrayContaining(['Play as Team A', 'Play as Team B']));
   });
 
-  it('spins the coin for a captain who watched the flip, and lets only the winner choose', async () => {
+  it('spins the coin for a captain who watched, lets only the winner choose, and keeps the winner from leaving', async () => {
     const { a, b } = await setup();
     const rootA = mount(a);
     const rootB = mount(b);
@@ -592,11 +618,11 @@ describe('coin flip panel', () => {
     await b.acceptFlip();
     await settle();
 
-    const [winRoot, loseRoot] = a.state!.flip!.reveal!.bit === a.state!.flip!.accept ? [rootA, rootB] : [rootB, rootA];
+    const aWon = a.state!.flip!.reveal!.bit === a.state!.flip!.accept;
+    const [winRoot, loseRoot] = aWon ? [rootA, rootB] : [rootB, rootA];
     expect(rootA.querySelector('.coin.spin')).not.toBeNull();
-    expect(winRoot.textContent).toContain('won the flip');
-    expect(buttons(winRoot)).toContain('Play as Team A');
-    expect(buttons(loseRoot)).not.toContain('Play as Team A');
+    expect([buttons(winRoot).includes('Play as Team A'), buttons(winRoot).includes('Leave')]).toEqual([true, false]);
+    expect([buttons(loseRoot).includes('Play as Team A'), loseRoot.textContent]).toEqual([false, expect.stringContaining(`Waiting for ${aWon ? 'Alice' : 'Bob'} to choose a side`)]);
   });
 
   it('shows a decided flip without spinning to someone who arrives later', async () => {
@@ -605,7 +631,7 @@ describe('coin flip panel', () => {
     await b.acceptFlip();
     await settle();
     const spectator = room('uc');
-    await spectator.open(null);
+    await spectator.open();
 
     const root = mount(spectator);
 

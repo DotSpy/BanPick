@@ -17,6 +17,10 @@ describe('stylesheet', () => {
     expect(missing).toEqual([]);
   });
 
+  it('keeps hidden elements hidden despite element display rules', () => {
+    expect(read('../src/styles.css')).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+  });
+
   it('is emitted by the production build and linked from index.html', async () => {
     const out = (await build({ logLevel: 'silent', build: { write: false } })) as { output: { fileName: string; type: string; source?: string | Uint8Array }[] }[] | { output: { fileName: string; type: string; source?: string | Uint8Array }[] };
     const files = (Array.isArray(out) ? out[0] : out).output;

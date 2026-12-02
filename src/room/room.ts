@@ -107,6 +107,10 @@ export class Room {
     this.listeners.clear();
   }
 
+  get uid() {
+    return this.d.uid;
+  }
+
   /** True while this browser is one of the lobby's captains, seated or not. */
   get isCaptain() {
     return !!this.state && captainsOf(this.state).includes(this.d.uid);

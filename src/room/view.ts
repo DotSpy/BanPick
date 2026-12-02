@@ -8,10 +8,12 @@ import { lobbySummary, stepLines } from '../preset-info';
 import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, sideSections, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
-import { flipPending } from '../flip';
+import { captainsOf, nameOf as captainName } from '../captains';
+import { flipPending, flipWinner } from '../flip';
 
 /** What the view needs from a room; `Room` satisfies it. */
 export interface RoomPort {
+  readonly uid: string;
   state: DraftState | null;
   role: Team | 'spec';
   notice: string | null;
@@ -100,14 +102,27 @@ function confirmStatus(s: DraftState, viewer: Team) {
   return h('ul', { className: 'confirm-status', ariaLabel: 'Confirmations' }, one('A'), one('B'));
 }
 
-/** One seat in the lobby: its status, plus Take seat (visitor), Ready and Leave (owner). */
-function seatCard(s: DraftState, t: Team, room: RoomPort, choosing: boolean, name: () => string) {
+/** The coin flip winner stays until they have chosen a side, so the lobby waits for them rather than losing the choice. */
+const mustChoose = (s: DraftState, uid: string) => !!s.flip && !s.flip.side && flipWinner(s.flip) === uid;
+
+const leaveButton = (s: DraftState, room: RoomPort) => (mustChoose(s, room.uid) ? [] : [btn('Leave', () => void room.leave(), { className: 'secondary' })]);
+
+/** A captain who joined before sides are settled: their name, plus Leave for themselves. */
+function captainCard(s: DraftState, uid: string, room: RoomPort) {
+  const mine = uid === room.uid;
+  return h('div', { className: 'seat captain-card joined' },
+    h('h3', { textContent: `${captainName(s, uid)}${mine ? ' (you)' : ''}` }),
+    h('div', { className: 'actions' }, ...(mine ? leaveButton(s, room) : [])));
+}
+
+/** One seat in the lobby once sides are settled: its status, plus Ready and Leave for its owner. */
+function seatCard(s: DraftState, t: Team, room: RoomPort) {
   const seat = s.teams[t];
   const mine = room.role === t;
   const kind = seat.ready ? 'ready' : seat.owner ? 'joined' : 'open';
-  const actions: Node[] = [];
-  if (choosing && !seat.owner) actions.push(btn('Take seat', () => void room.joinCaptain(name()), { className: `take team-${t}` }));
-  if (mine) actions.push(btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), btn('Leave seat', () => void room.leave(), { className: 'secondary' }));
+  const actions: Node[] = mine
+    ? [btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), ...leaveButton(s, room)]
+    : [];
   return h('div', { className: `seat seat-card team-${t} ${kind}` },
     h('h3', { textContent: `Team ${t}` }),
     h('p', { className: 'seat-status', title: seat.owner ? seat.name : 'open', textContent: `${seat.owner ? seat.name : 'open'}${seat.ready ? ' \u00b7 ready' : ''}` }),
@@ -129,26 +144,32 @@ function shareRow(link: string) {
   return h('div', { className: 'share', hidden: true }, h('label', {}, 'Share this link with the other team', input), copy);
 }
 
-/** Captain-name form. It lives outside the re-rendered content so typing is not lost on live updates; the name is saved on change. */
+/**
+ * Name form: a visitor types a name to join as captain; a captain renames here (saved on change). It lives outside the
+ * re-rendered content, and only the slot after the field is rebuilt, so typing and focus survive live updates.
+ */
 function nameForm(room: RoomPort) {
   const input = h('input', { type: 'text', maxLength: 30, placeholder: 'Captain name', ariaLabel: 'Your name' }) as HTMLInputElement;
-  const hint = h('span', { className: 'hint-inline', textContent: 'then take a seat, or' });
-  const el = h('form', { className: 'name', hidden: true }, h('label', {}, 'Your name', input), hint);
+  const label = h('label', {}, 'Your name', input);
+  const join = btn('Join as captain', () => void room.joinCaptain(input.value), { className: 'join' }) as HTMLButtonElement;
+  const full = h('span', { className: 'hint-inline', textContent: '2 captains joined \u00b7' });
+  const slot = h('span', { className: 'join-slot' });
+  const el = h('form', { className: 'name', hidden: true }, label, slot);
   el.onsubmit = (e) => e.preventDefault();
-  const save = () => {
-    if (room.role !== 'spec' && input.value.trim()) void room.setName(input.value);
-  };
-  input.addEventListener('change', save);
+  input.addEventListener('input', () => (join.disabled = !input.value.trim()));
+  input.addEventListener('change', () => {
+    if (room.isCaptain && input.value.trim()) void room.setName(input.value);
+  });
   let filled = false;
   return {
     el,
-    input,
-    sync(visible: boolean, choosing = false) {
+    sync(visible: boolean, choosing: boolean, captainsFull: boolean) {
       el.hidden = !visible;
-      hint.hidden = !choosing;
-      const seated = room.role !== 'spec' && !!room.state;
-      if (seated && !filled) {
-        if (!input.value.trim()) input.value = room.state!.teams[room.role as Team].name;
+      label.hidden = choosing && captainsFull;
+      join.disabled = !input.value.trim();
+      slot.replaceChildren(...(!choosing ? [] : captainsFull ? [full] : [join]));
+      if (room.isCaptain && room.state && !filled) {
+        if (!input.value.trim()) input.value = captainName(room.state, room.uid);
         filled = true;
       }
     },
@@ -195,7 +216,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     afterRender = () => {};
     const s = room.state;
     if (!s) {
-      nameBox.sync(false);
+      nameBox.sync(false, false, false);
       share.hidden = true;
       head.replaceChildren();
       seats.replaceChildren();
@@ -204,11 +225,11 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     }
     const viewer = room.role === 'spec' ? null : room.role;
     const inLobby = s.phase === 'lobby';
-    const choosing = !viewer && !watching && inLobby;
+    const choosing = !room.isCaptain && !watching && inLobby;
     const turn = currentTurn(s);
     const myTurn = !!turn && turn.team === viewer && !s.pausing && !s.confirm;
 
-    nameBox.sync(inLobby && (choosing || !!viewer), choosing);
+    nameBox.sync(inLobby && (choosing || room.isCaptain), choosing, captainsOf(s).length >= 2);
     watchButton.hidden = !choosing;
     share.hidden = !inLobby;
     const ready = (['A', 'B'] as Team[]).filter((t) => s.teams[t].ready).length;
@@ -217,10 +238,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       head.replaceChildren(
         h('h2', { textContent: s.preset.name, title: steps }),
         h('p', { className: 'preset-summary', textContent: lobbySummary(s.preset) }),
-        h('p', { className: 'role', textContent: viewer ? `You are Captain ${viewer}` : 'You are watching' }),
+        h('p', { className: 'role', textContent: viewer ? `You are Captain ${viewer}` : room.isCaptain ? 'You are a captain' : 'You are watching' }),
         h('p', { className: 'room-state', textContent: `Waiting for captains \u00b7 ${ready}/2 ready` }),
         h('p', { className: 'hint', textContent: 'The draft starts when both captains are ready.' }),
-        ...(!viewer && watching ? [btn('Choose a seat', () => { watching = false; render(); }, { className: 'secondary' })] : []),
+        ...(!room.isCaptain && watching ? [btn('Join instead', () => { watching = false; render(); }, { className: 'secondary' })] : []),
       );
     } else {
       const seatName = (t: Team) => `${t === viewer ? 'You' : `Captain ${t}`} (${s.teams[t].name})`;
@@ -228,7 +249,9 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const versus = viewer ? ` \u00b7 vs Captain ${otherTeam(viewer)} (${s.teams[otherTeam(viewer)].name})` : ` \u00b7 ${seatName('A')} vs ${seatName('B')}`;
       head.replaceChildren(h('h2', { className: 'room-line', title: steps }, `${s.preset.name} \u00b7 `, h('span', { className: 'role', textContent: who }), versus));
     }
-    seats.replaceChildren(...(inLobby ? (['A', 'B'] as Team[]).map((t) => seatCard(s, t, room, choosing, () => nameBox.input.value)) : []));
+    // Seats exist once sides are settled (one may be free again if its captain left); until then captains have no side
+    const seated = !!(s.teams.A.owner || s.teams.B.owner);
+    seats.replaceChildren(...(!inLobby ? [] : seated ? (['A', 'B'] as Team[]).map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
     flip.sync();
 
     const body: Node[] = [timeline(s.preset, s, viewer)];

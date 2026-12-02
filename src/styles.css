@@ -99,6 +99,8 @@
 }
 
 * { box-sizing: border-box; }
+/* Element rules such as label { display: inline-flex } would otherwise show elements the views hide */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
@@ -602,7 +604,7 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 .lobby form.name button[hidden] { display: none; }
 .seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
 .seats:empty { display: none; }
-.seat-card.seat { flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-left: 4px solid var(--line); }
+.seat-card.seat, .captain-card.seat { flex-direction: column; align-items: flex-start; gap: var(--s-1); padding: var(--s-3); border-left: 4px solid var(--line); }
 .seat-card h3 { margin: 0; font-size: 1rem; }
 .seat-card.team-A { border-left-color: var(--team-a); }
 .seat-card.team-B { border-left-color: var(--team-b); }
