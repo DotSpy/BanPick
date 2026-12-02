@@ -29,6 +29,10 @@ export interface DraftState {
   reveals?: Reveal[];
   /** Coin flip for sides, agreed in the lobby; see src/flip.ts. */
   flip?: Flip | null;
+  /** Uids of the captains in join order; see src/captains.ts. Absent on drafts stored before it existed. */
+  captains?: string[];
+  /** Captain names by uid; a seat takes its captain's name when sides are settled. */
+  captainNames?: Record<string, string>;
   teams: Record<Team, TeamInfo>;
   spectators: number;
   serverNow: number;

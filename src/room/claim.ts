@@ -27,7 +27,7 @@ export function decideClaim(s: DraftState, uid: string, want: Team, name: string
   return { changed: true, refusal: null };
 }
 
-const cleanName = (name: string) => name.trim().slice(0, 30);
+export const cleanName = (name: string) => name.trim().slice(0, 30);
 
 /** Sets the captain name of a seat the caller already holds. Returns a refusal, or null when applied. */
 export function renameSeat(s: DraftState, team: Team, name: string): string | null {
