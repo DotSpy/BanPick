@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { emulatorHosts } from './emulators';
 
 /** Firebase web config comes from VITE_FIREBASE_* variables (see README). These identify the project and are not secrets. */
 const env = import.meta.env;
@@ -17,10 +18,11 @@ const app = firebaseConfigured ? initializeApp(config) : null;
 export const db = app ? getFirestore(app) : null;
 const auth = app ? getAuth(app) : null;
 
-// VITE_FIREBASE_EMULATORS=true points the app at the local Firestore (8080) and Auth (9099) emulators.
+// VITE_FIREBASE_EMULATORS=true points the app at the local emulators (default ports 8080 and 9099).
 if (env.VITE_FIREBASE_EMULATORS === 'true' && db && auth) {
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+  const h = emulatorHosts(env);
+  connectFirestoreEmulator(db, h.firestore.host, h.firestore.port);
+  connectAuthEmulator(auth, h.auth, { disableWarnings: true });
 }
 
 /** One anonymous uid per browser profile. Seats and preset ownership are bound to it. */
