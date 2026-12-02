@@ -698,3 +698,27 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
   .match-side.team-A li { flex-direction: row; text-align: left; }
   .match-side.team-A .match-div { align-items: flex-start; }
 }
+
+/* Coin flip for sides (src/room/flip-view.ts) */
+.flip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); margin-top: var(--s-3); }
+.flip-body { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.flip-result { font-weight: 600; margin: 0; }
+.coin-slot { perspective: 600px; }
+.coin { position: relative; width: 4.5rem; height: 4.5rem; transform-style: preserve-3d; }
+.coin.land-back { transform: rotateY(180deg); }
+.coin-face {
+  position: absolute; inset: 0; display: grid; place-items: center; padding: var(--s-1);
+  border-radius: 50%; backface-visibility: hidden; overflow: hidden; text-align: center;
+  font-size: 0.7rem; font-weight: 700; color: #3b2a00;
+  background: radial-gradient(circle at 35% 30%, #ffe9a6, #e0b23c 60%, #a87b14);
+  box-shadow: inset 0 0 0 3px #c99a2a;
+}
+.coin-face.back { transform: rotateY(180deg); }
+@keyframes coin-land-front { from { transform: rotateY(0); } to { transform: rotateY(1800deg); } }
+@keyframes coin-land-back { from { transform: rotateY(0); } to { transform: rotateY(1980deg); } }
+.coin.spin.land-front { animation: coin-land-front 1.5s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.coin.spin.land-back { animation: coin-land-back 1.5s cubic-bezier(0.2, 0.7, 0.3, 1); }
+@keyframes coin-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .coin.spin.land-front, .coin.spin.land-back { animation: coin-fade 0.3s ease-out; }
+}

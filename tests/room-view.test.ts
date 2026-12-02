@@ -518,3 +518,95 @@ describe('lobby card', () => {
     expect(root.querySelector<HTMLElement>('.share')!.hidden).toBe(true);
   });
 });
+describe('coin flip panel', () => {
+  const setup = async () => {
+    const { store } = memoryDraftStore();
+    const preset = makePreset([step('A', 'ban', 'maps')]);
+    const clock = { now: 1000 };
+    const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => clock.now });
+    const a = room('ua');
+    const b = room('ub');
+    await a.open('A', 'Alice');
+    await b.open('B', 'Bob');
+    return { a, b, room, clock };
+  };
+  const mount = (r: Room, now: () => number = () => 1000) => {
+    const root = document.createElement('div');
+    mountRoom(root, r, now);
+    return root;
+  };
+  const buttons = (root: HTMLElement) => [...root.querySelectorAll('button')].map((x) => x.textContent);
+  const button = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((x) => x.textContent === label) as HTMLButtonElement | undefined;
+  const settle = () => new Promise((r) => setTimeout(r, 20));
+
+  it('offers a seated captain to propose once both seats are taken', async () => {
+    const { a } = await setup();
+
+    expect(buttons(mount(a))).toContain('Propose coin flip');
+  });
+
+  it('asks the other captain to accept or decline, and blocks Ready meanwhile', async () => {
+    const { a, b } = await setup();
+    await a.proposeFlip();
+
+    const root = mount(b);
+
+    expect(buttons(root)).toEqual(expect.arrayContaining(['Accept', 'Decline']));
+    expect(button(root, 'Ready')!.disabled).toBe(true);
+  });
+
+  it('shows a countdown while waiting for the reveal', async () => {
+    const { a, b } = await setup();
+    await a.proposeFlip();
+    a.dispose();
+    await b.acceptFlip();
+
+    const text = mount(b, () => 4000).textContent;
+
+    expect(text).toContain("Waiting for Alice's coin… 12s · if it doesn't arrive, Bob wins the flip");
+  });
+
+  it('says when the proposer’s coin did not arrive', async () => {
+    const { a, b, clock } = await setup();
+    await a.proposeFlip();
+    a.dispose();
+    await b.acceptFlip();
+    clock.now += 15_000;
+    await b.tick();
+
+    const root = mount(b);
+
+    expect(root.textContent).toContain("Alice's coin didn't arrive · Bob wins the flip");
+    expect(root.querySelector('.coin.spin')).toBeNull();
+    expect(buttons(root)).toEqual(expect.arrayContaining(['Play as Team A', 'Play as Team B']));
+  });
+
+  it('spins the coin for a captain who watched the flip, and lets only the winner choose', async () => {
+    const { a, b } = await setup();
+    const rootA = mount(a);
+    const rootB = mount(b);
+    await a.proposeFlip();
+    await b.acceptFlip();
+    await settle();
+
+    const [winRoot, loseRoot] = a.state!.flip!.reveal!.bit === a.state!.flip!.accept ? [rootA, rootB] : [rootB, rootA];
+    expect(rootA.querySelector('.coin.spin')).not.toBeNull();
+    expect(winRoot.textContent).toContain('won the flip');
+    expect(buttons(winRoot)).toContain('Play as Team A');
+    expect(buttons(loseRoot)).not.toContain('Play as Team A');
+  });
+
+  it('shows a decided flip without spinning to someone who arrives later', async () => {
+    const { a, b, room } = await setup();
+    await a.proposeFlip();
+    await b.acceptFlip();
+    await settle();
+    const spectator = room('uc');
+    await spectator.open(null);
+
+    const root = mount(spectator);
+
+    expect(root.querySelector('.coin')).not.toBeNull();
+    expect(root.querySelector('.coin.spin')).toBeNull();
+  });
+});

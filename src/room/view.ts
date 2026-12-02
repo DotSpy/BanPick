@@ -7,6 +7,8 @@ import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
 import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
+import { flipPanel } from './flip-view';
+import { flipPending } from '../flip';
 
 /** What the view needs from a room; `Room` satisfies it. */
 export interface RoomPort {
@@ -100,7 +102,7 @@ function seatCard(s: DraftState, t: Team, room: RoomPort, choosing: boolean, nam
   const kind = seat.ready ? 'ready' : seat.owner ? 'joined' : 'open';
   const actions: Node[] = [];
   if (choosing && !seat.owner) actions.push(btn('Take seat', () => void room.claim(t, name()), { className: `take team-${t}` }));
-  if (mine) actions.push(btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}` }), btn('Leave seat', () => void room.release(), { className: 'secondary' }));
+  if (mine) actions.push(btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), btn('Leave seat', () => void room.release(), { className: 'secondary' }));
   return h('div', { className: `seat seat-card team-${t} ${kind}` },
     h('h3', { textContent: `Team ${t}` }),
     h('p', { className: 'seat-status', title: seat.owner ? seat.name : 'open', textContent: `${seat.owner ? seat.name : 'open'}${seat.ready ? ' \u00b7 ready' : ''}` }),
@@ -155,7 +157,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const share = shareRow(link);
   const head = h('div', { className: 'room-head' });
   const seats = h('div', { className: 'seats' });
-  const lobby = h('div', { className: 'lobby' }, head, share, nameBox.el, seats);
+  const flip = flipPanel(room, now);
+  const lobby = h('div', { className: 'lobby' }, head, share, nameBox.el, seats, flip.el);
   root.replaceChildren(lobby, content);
 
   let watching = false;
@@ -221,6 +224,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       head.replaceChildren(h('h2', { className: 'room-line', title: steps }, `${s.preset.name} \u00b7 `, h('span', { className: 'role', textContent: who }), versus));
     }
     seats.replaceChildren(...(inLobby ? (['A', 'B'] as Team[]).map((t) => seatCard(s, t, room, choosing, () => nameBox.input.value)) : []));
+    flip.sync();
 
     const body: Node[] = [timeline(s.preset, s, viewer)];
     if (room.integrity) body.push(h('p', { className: 'integrity', textContent: room.integrity }));
@@ -279,6 +283,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const clock = setInterval(() => {
     void room.tick();
     showTimer();
+    if (flip.counting()) flip.sync();
   }, 1000);
   render();
   return () => {
