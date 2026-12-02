@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newPreset } from '../src/builder/edit';
 import { applyPick, createState } from '../src/draft';
+import { captainsOf } from '../src/captains';
 import { canEditPreset, draftFromDoc, draftToDoc, isPresetExpired, PRESET_TTL_MS, presetFromDoc, presetToDoc, type PresetDoc } from '../src/persist/docs';
 import { loadPreset, savePreset, type PresetStore, type Session } from '../src/persist/presets';
 import { makePreset, started, step } from './fixtures';
@@ -226,5 +227,39 @@ describe('coin flip in draft documents', () => {
     const loaded = draftFromDoc(doc);
 
     expect(loaded.ok && loaded.value.flip).toBeFalsy();
+  });
+});
+
+describe('captains in draft documents', () => {
+  it('keeps the captain list outside the state blob', () => {
+    const s = lobbyState();
+    s.captains = ['ua', 'ub'];
+
+    const doc = draftToDoc(s, 0);
+    const loaded = draftFromDoc(doc);
+
+    expect(doc.captains).toEqual(['ua', 'ub']);
+    expect(JSON.parse(doc.state).captains).toBeUndefined();
+    expect(loaded.ok && loaded.value.captains).toEqual(['ua', 'ub']);
+  });
+
+  it('leaves an older draft without a captain list, so saving it adds no field the rules would refuse', () => {
+    const s = lobbyState();
+    s.teams.A.owner = 'ua';
+    s.teams.B.owner = 'ub';
+
+    const loaded = draftFromDoc(draftToDoc(s, 0));
+
+    expect(loaded.ok && 'captains' in draftToDoc(loaded.value, 1)).toBe(false);
+    expect(loaded.ok && captainsOf(loaded.value)).toEqual(['ua', 'ub']);
+  });
+
+  it('ignores a captain list smuggled into the state blob', () => {
+    const doc = draftToDoc(lobbyState(), 0);
+    doc.state = JSON.stringify({ ...JSON.parse(doc.state), captains: ['x', 'y'] });
+
+    const loaded = draftFromDoc(doc);
+
+    expect(loaded.ok && loaded.value.captains).toBeUndefined();
   });
 });

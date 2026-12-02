@@ -32,6 +32,8 @@ export interface DraftDoc {
   confirm: Record<Team, boolean> | null;
   /** Coin flip for sides; rules check each step. Absent when there is none, as in drafts stored before it existed. */
   flip?: Flip;
+  /** Captain uids in join order; rules check joins and leaves. Absent on drafts stored before it existed. */
+  captains?: string[];
   /** Everything else in the draft state, as JSON. Rules cannot read inside it. */
   state: string;
   updatedAt: number;
@@ -71,7 +73,7 @@ export const isPresetExpired =(doc: Pick<PresetDoc, 'updatedAt'>, now: number) =
 // Top-level fields exist only so security rules can inspect seats, position, history and confirmations.
 // presetJson keeps the stored preset byte-for-byte on later writes; rules require it to stay unchanged.
 export function draftToDoc(s: DraftState, now: number, presetJson = JSON.stringify(s.preset)): DraftDoc {
-  const { preset, history, confirm, reveals, flip, ...rest } = s;
+  const { preset, history, confirm, reveals, flip, captains, ...rest } = s;
   return {
     ownerA: s.teams.A.owner,
     ownerB: s.teams.B.owner,
@@ -84,6 +86,7 @@ export function draftToDoc(s: DraftState, now: number, presetJson = JSON.stringi
     ...(reveals?.length ? { reveals: JSON.parse(JSON.stringify(reveals)) } : {}),
     confirm: confirm ?? null,
     ...(flip ? { flip: JSON.parse(JSON.stringify(flip)) } : {}),
+    ...(captains ? { captains: [...captains] } : {}),
     state: JSON.stringify(rest),
     updatedAt: now,
   };
@@ -102,8 +105,8 @@ export function draftFromDoc(doc: DraftDoc): Loaded<DraftState> {
   try {
     presetData = JSON.parse(doc.preset);
     // Rules check only the top-level copies of these fields, so any written into the state blob are ignored
-    const { history: _h, confirm: _c, reveals: _r, flip: _f, ...blob } = JSON.parse(doc.state);
-    state = { ...blob, history: doc.history, ...(doc.confirm ? { confirm: doc.confirm } : {}), ...(doc.reveals ? { reveals: doc.reveals } : {}), ...(doc.flip ? { flip: doc.flip } : {}) };
+    const { history: _h, confirm: _c, reveals: _r, flip: _f, captains: _p, ...blob } = JSON.parse(doc.state);
+    state = { ...blob, history: doc.history, ...(doc.captains ? { captains: doc.captains } : {}), ...(doc.confirm ? { confirm: doc.confirm } : {}), ...(doc.reveals ? { reveals: doc.reveals } : {}), ...(doc.flip ? { flip: doc.flip } : {}) };
   } catch {
     return { ok: false, error: 'Stored draft is not valid JSON' };
   }
