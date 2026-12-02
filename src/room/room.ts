@@ -8,7 +8,7 @@ import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
 import { decideClaim, freeSeat, renameSeat } from './claim';
-import { acceptFlip, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit } from '../flip';
+import { acceptFlip, awaitingReveal, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit, type Flip } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
 
@@ -44,10 +44,10 @@ export interface RoomDeps {
 }
 
 type Secret = { itemId: string; salt: string };
-type FlipSecret = { bit: Bit; salt: string };
+type FlipSecret = NonNullable<Flip['reveal']> & { commit: string };
 type Pending = NonNullable<DraftState['selection']>;
 
-const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
+export const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
   const m = new Map<string, string>();
   return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) };
 };
@@ -166,9 +166,11 @@ export class Room {
 
   private secretKey = (turnIndex: number) => `banpick-blind:${this.d.roomId}:${turnIndex}`;
 
-  private secretFor(turnIndex: number): Secret | null {
+  private secretFor = (turnIndex: number) => this.readSecret<Secret>(this.secretKey(turnIndex));
+
+  private readSecret<T>(key: string): T | null {
     try {
-      return JSON.parse(this.secrets.getItem(this.secretKey(turnIndex)) ?? 'null');
+      return JSON.parse(this.secrets.getItem(key) ?? 'null');
     } catch {
       return null;
     }
@@ -215,14 +217,14 @@ export class Room {
     return this.seated((s, team) => renameSeat(s, team, name));
   }
   async proposeFlip() {
-    const secret: FlipSecret = { bit: randomBit(), salt: newSalt() };
-    const commit = await flipCommit(secret.bit, secret.salt);
-    this.secrets.setItem(this.flipKey, JSON.stringify(secret));
+    const bit = randomBit();
+    const salt = newSalt();
+    const commit = await flipCommit(bit, salt);
+    this.secrets.setItem(this.flipKey, JSON.stringify({ bit, salt, commit } satisfies FlipSecret));
     return this.seated((s, team) => proposeFlip(s, team, commit));
   }
-  /** Cancels this captain's proposal, or declines the other captain's. */
   cancelFlip() {
-    return this.seated((s, team) => cancelFlip(s, team));
+    return this.seated((s) => cancelFlip(s));
   }
   acceptFlip() {
     const bit = randomBit();
@@ -239,18 +241,13 @@ export class Room {
   /** The proposer's browser discloses its hidden bit as soon as the other captain has accepted. */
   private async publishFlipReveal(s: DraftState, role: Role) {
     const f = s.flip;
-    if (this.revealingFlip || role === 'spec' || !f || f.by !== role || !f.accept || f.reveal || f.forfeit) return;
-    let secret: FlipSecret | null = null;
-    try {
-      secret = JSON.parse(this.secrets.getItem(this.flipKey) ?? 'null');
-    } catch {
-      return;
-    }
-    if (!secret) return;
+    if (this.revealingFlip || role === 'spec' || !awaitingReveal(f) || f.by !== role) return;
+    const secret = this.readSecret<FlipSecret>(this.flipKey);
+    // A secret left over from another flip in this room would only be refused
+    if (!secret || secret.commit !== f.commit) return;
     this.revealingFlip = true;
     try {
-      const commit = await flipCommit(secret.bit, secret.salt);
-      await this.mutate((st) => (st.teams[role].owner === this.d.uid ? revealFlip(st, role, secret.bit, secret.salt, commit) : 'You do not hold that seat'));
+      await this.asSeat(role, (st) => revealFlip(st, role, secret.bit, secret.salt, secret.commit));
     } finally {
       this.revealingFlip = false;
     }
@@ -311,15 +308,20 @@ export class Room {
   private async tickFlip(s: DraftState) {
     const f = s.flip;
     const role = this.role;
-    if (this.ticking || !f || f.acceptedAt === undefined || f.reveal || f.forfeit || role === 'spec') return;
+    if (this.ticking || role === 'spec' || !awaitingReveal(f)) return;
     if (role === f.by) return this.publishFlipReveal(s, role);
     if (this.d.now() < f.acceptedAt + FLIP_REVEAL_MS) return;
     this.ticking = true;
     try {
-      await this.mutate((st, now) => (st.teams[role].owner === this.d.uid ? forfeitFlip(st, role, now) : 'You do not hold that seat'));
+      await this.asSeat(role, (st, now) => forfeitFlip(st, role, now));
     } finally {
       this.ticking = false;
     }
+  }
+
+  /** Like `seated`, for background writes: acts for `role` only while this browser still holds it, and shows no notice. */
+  private asSeat(role: Team, change: (s: DraftState, now: number) => string | null) {
+    return this.mutate((s, now) => (s.teams[role].owner === this.d.uid ? change(s, now) : 'You do not hold that seat'));
   }
 
   private seated(change: (s: DraftState, team: Team, now: number) => string | null) {

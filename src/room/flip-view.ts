@@ -14,18 +14,21 @@ export function flipPanel(room: RoomPort, now: () => number) {
   let coinKey: string | null = null;
   /** Commit of a flip this view saw before its result, so the result arriving here is worth a spin. */
   let watched: string | null = null;
-  let counting = false;
+  /** The countdown line while it is shown; the clock updates its text without rebuilding the panel. */
+  let countdown: HTMLElement | null = null;
 
   function sync() {
     const s = room.state;
-    const f = s?.phase === 'lobby' ? s.flip : null;
     const viewer = room.role === 'spec' ? null : room.role;
-    counting = false;
+    const f = s?.flip;
     if (!s || s.phase !== 'lobby' || (!f && (!viewer || !s.teams.A.owner || !s.teams.B.owner))) {
+      countdown = null;
       el.hidden = true;
       return;
     }
     el.hidden = false;
+    const wasCounting = countdown;
+    countdown = null;
     if (!f) {
       setCoin(null);
       body.replaceChildren(btn('Propose coin flip', () => void room.proposeFlip(), { className: 'secondary' }));
@@ -44,10 +47,12 @@ export function flipPanel(room: RoomPort, now: () => number) {
       return;
     }
     if (!winner) {
-      counting = true;
       setCoin(null);
       const left = Math.max(0, Math.ceil((f.acceptedAt! + FLIP_REVEAL_MS - now()) / 1000));
-      body.replaceChildren(line(`Waiting for ${names.proposer}'s coin… ${left}s · if it doesn't arrive, ${names.accepter} wins the flip`));
+      const text = `Waiting for ${names.proposer}'s coin… ${left}s · if it doesn't arrive, ${names.accepter} wins the flip`;
+      countdown = wasCounting ?? line(text);
+      countdown.textContent = text;
+      if (!wasCounting) body.replaceChildren(countdown);
       return;
     }
     if (f.forfeit) setCoin(null);
@@ -71,7 +76,7 @@ export function flipPanel(room: RoomPort, now: () => number) {
       : []));
   }
 
-  return { el, sync, counting: () => counting };
+  return { el, sync, counting: () => !!countdown };
 }
 
 const line = (text: string, className = 'hint') => h('p', { className, role: 'status', textContent: text });

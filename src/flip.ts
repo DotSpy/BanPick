@@ -1,6 +1,7 @@
 import { sha256Hex } from './blind';
 import type { DraftState } from './draft';
 import type { Team } from './model';
+import { otherTeam } from './rules';
 
 export type Bit = '0' | '1';
 
@@ -23,17 +24,18 @@ export interface Flip {
 
 export const FLIP_REVEAL_MS = 15_000;
 
-const other = (t: Team): Team => (t === 'A' ? 'B' : 'A');
-
 /** firestore.rules recomputes this hash to accept a reveal, so the format must match there. */
 export const flipCommit = (bit: Bit, salt: string) => sha256Hex(`${bit}:${salt}`);
 
 export const flipPending = (s: DraftState) => !!s.flip && !s.flip.side;
 
+/** Accepted, and neither revealed nor forfeited yet. */
+export const awaitingReveal = (f: Flip | null | undefined): f is Flip & { accept: Bit; acceptedAt: number } => !!f?.accept && !f.reveal && !f.forfeit;
+
 export function flipWinner(f: Flip): Team | null {
-  if (f.forfeit) return other(f.by);
+  if (f.forfeit) return otherTeam(f.by);
   if (!f.reveal || !f.accept) return null;
-  return f.reveal.bit === f.accept ? f.by : other(f.by);
+  return f.reveal.bit === f.accept ? f.by : otherTeam(f.by);
 }
 
 export function proposeFlip(s: DraftState, team: Team, commit: string): string | null {
@@ -46,7 +48,7 @@ export function proposeFlip(s: DraftState, team: Team, commit: string): string |
   return null;
 }
 
-export function cancelFlip(s: DraftState, _team: Team): string | null {
+export function cancelFlip(s: DraftState): string | null {
   if (!s.flip) return 'No coin flip to cancel';
   if (s.flip.accept) return 'The coin flip was already accepted';
   s.flip = null;
@@ -65,7 +67,7 @@ export function acceptFlip(s: DraftState, team: Team, bit: Bit, now: number): st
 /** `commit` is `flipCommit(bit, salt)`, computed by the caller so this stays synchronous inside a transaction. */
 export function revealFlip(s: DraftState, team: Team, bit: Bit, salt: string, commit: string): string | null {
   const f = s.flip;
-  if (!f || f.by !== team || !f.accept || f.reveal || f.forfeit) return 'Nothing to reveal';
+  if (!awaitingReveal(f) || f.by !== team) return 'Nothing to reveal';
   if (commit !== f.commit) return 'The reveal does not match the commitment';
   f.reveal = { bit, salt };
   return null;
@@ -73,7 +75,7 @@ export function revealFlip(s: DraftState, team: Team, bit: Bit, salt: string, co
 
 export function forfeitFlip(s: DraftState, team: Team, now: number): string | null {
   const f = s.flip;
-  if (!f || f.by === team || f.acceptedAt === undefined || f.reveal || f.forfeit) return 'No coin flip to forfeit';
+  if (!awaitingReveal(f) || f.by === team) return 'No coin flip to forfeit';
   if (now < f.acceptedAt + FLIP_REVEAL_MS) return 'The reveal is not overdue yet';
   f.forfeit = true;
   return null;
@@ -92,6 +94,6 @@ export function flipNames(s: DraftState): { proposer: string; accepter: string; 
   const f = s.flip!;
   const won = flipWinner(f);
   const swapped = !!f.side && f.side !== won;
-  const nameAt = (t: Team) => s.teams[swapped ? other(t) : t].name;
-  return { proposer: nameAt(f.by), accepter: nameAt(other(f.by)), winner: won && nameAt(won) };
+  const nameAt = (t: Team) => s.teams[swapped ? otherTeam(t) : t].name;
+  return { proposer: nameAt(f.by), accepter: nameAt(otherTeam(f.by)), winner: won && nameAt(won) };
 }

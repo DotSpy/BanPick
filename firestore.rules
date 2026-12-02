@@ -132,6 +132,10 @@ service cloud.firestore {
         return f.get('forfeit', false) == true ? otherSeat(f.by)
           : (f.reveal.bit == f.accept ? f.by : otherSeat(f.by));
       }
+      // Accepted, and neither revealed nor forfeited yet.
+      function awaitingReveal(o) {
+        return o != null && 'accept' in o && !('reveal' in o) && !('forfeit' in o);
+      }
       function isBit(b) {
         return b == '0' || b == '1';
       }
@@ -151,15 +155,13 @@ service cloud.firestore {
             && n.keys().hasOnly(['by', 'commit', 'accept', 'acceptedAt']) && n.by == o.by && n.commit == o.commit
             && isBit(n.accept) && n.acceptedAt is int && n.acceptedAt >= now - 3000 && n.acceptedAt <= now + 2000)
           // reveal
-          || (o != null && n != null && 'accept' in o && !('reveal' in o) && !('forfeit' in o)
-            && ownerOf(o.by) == request.auth.uid
+          || (awaitingReveal(o) && n != null && ownerOf(o.by) == request.auth.uid
             && n.diff(o).affectedKeys().hasOnly(['reveal']) && 'reveal' in n
             && n.reveal.keys().hasOnly(['bit', 'salt']) && isBit(n.reveal.bit)
             && n.reveal.salt is string && n.reveal.salt.size() >= 32
             && hashing.sha256(n.reveal.bit + ':' + n.reveal.salt).toHexString().lower() == o.commit)
           // forfeit
-          || (o != null && n != null && 'accept' in o && !('reveal' in o) && !('forfeit' in o)
-            && ownerOf(otherSeat(o.by)) == request.auth.uid && now >= o.acceptedAt + 15000
+          || (awaitingReveal(o) && n != null && ownerOf(otherSeat(o.by)) == request.auth.uid && now >= o.acceptedAt + 15000
             && n.diff(o).affectedKeys().hasOnly(['forfeit']) && n.get('forfeit', false) == true);
       }
       // The winner records a side once; taking the other side swaps the two owners exactly.

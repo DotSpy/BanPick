@@ -16,9 +16,12 @@ export function firestoreDraftStore(db: Firestore): DraftStore {
     transact: (id, change) =>
       runTransaction(db, async (tx) => {
         const snap = await tx.get(ref(id));
-        const next = change(snap.exists() ? (snap.data() as DraftDoc) : null);
-        // update keeps fields the new document leaves out, so a dropped coin flip has to be deleted explicitly
-        if (next) tx.update(ref(id), { ...next, ...(snap.data()?.flip && !next.flip ? { flip: deleteField() } : {}) });
+        const current = snap.exists() ? (snap.data() as DraftDoc & { expireAt?: unknown }) : null;
+        const next = change(current);
+        if (!next) return;
+        // update keeps fields the new document leaves out, so those are deleted; expireAt is set once at creation
+        const dropped = Object.keys(current ?? {}).filter((k) => k !== 'expireAt' && !(k in next));
+        tx.update(ref(id), { ...next, ...Object.fromEntries(dropped.map((k) => [k, deleteField()])) });
       }),
   };
 }

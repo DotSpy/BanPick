@@ -196,9 +196,9 @@ describe('draft documents', () => {
   });
 });
 
-describe('coin flip in draft documents', () => {
-  const lobbyState = () => createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0);
+const lobbyState = () => createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0);
 
+describe('coin flip in draft documents', () => {
   it('keeps the coin flip outside the state blob', () => {
     const s = lobbyState();
     s.flip = { by: 'A', commit: 'c'.repeat(64), accept: '1', acceptedAt: 5 };
@@ -218,11 +218,9 @@ describe('coin flip in draft documents', () => {
     expect('flip' in doc).toBe(false);
     expect(loaded.ok && 'flip' in loaded.value).toBe(false);
   });
-});
 
-describe('coin flip trust', () => {
   it('ignores a flip smuggled into the state blob', () => {
-    const doc = draftToDoc(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0), 0);
+    const doc = draftToDoc(lobbyState(), 0);
     doc.state = JSON.stringify({ ...JSON.parse(doc.state), flip: { by: 'A', commit: 'x' } });
 
     const loaded = draftFromDoc(doc);

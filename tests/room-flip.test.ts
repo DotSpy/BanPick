@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { flipWinner } from '../src/flip';
 import type { Team } from '../src/model';
-import { Room } from '../src/room/room';
+import { memoryStorage, Room } from '../src/room/room';
+import { otherTeam } from '../src/rules';
 import { memoryDraftStore } from './memory-store';
 import { makePreset, step } from './fixtures';
 
-const storage = () => {
-  const m = new Map<string, string>();
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
-};
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 async function setup() {
   const { store } = memoryDraftStore();
   const preset = makePreset([step('A', 'ban', 'maps')]);
   const clock = { now: 1000 };
-  const secrets = { ua: storage(), ub: storage() };
+  const secrets = { ua: memoryStorage(), ub: memoryStorage() };
   const open = async (uid: 'ua' | 'ub', seat: Team | null) => {
     const room = new Room({ store, roomId: 'r', preset, uid, now: () => clock.now, secrets: secrets[uid] });
     await room.open(seat, uid === 'ua' ? 'Alice' : 'Bob');
@@ -36,7 +33,7 @@ describe('coin flip in a room', () => {
     expect(flip.reveal).toBeDefined();
     const winner = flipWinner(flip)!;
     const [winRoom, loseRoom] = winner === 'A' ? [a, b] : [b, a];
-    const loser: Team = winner === 'A' ? 'B' : 'A';
+    const loser = otherTeam(winner);
 
     await winRoom.chooseSide(loser);
     await settle();
@@ -94,7 +91,7 @@ describe('coin flip background writes', () => {
     const down = { ua: false, ub: false };
     const open = async (uid: 'ua' | 'ub', seat: Team) => {
       const own = { ...store, transact: (id: string, change: Parameters<typeof store.transact>[1]) => (down[uid] ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)) };
-      const room = new Room({ store: own, roomId: 'r', preset, uid, now: () => clock.now, secrets: storage(), sleep: async () => {} });
+      const room = new Room({ store: own, roomId: 'r', preset, uid, now: () => clock.now, secrets: memoryStorage(), sleep: async () => {} });
       await room.open(seat);
       return room;
     };

@@ -101,9 +101,9 @@ export function draftFromDoc(doc: DraftDoc): Loaded<DraftState> {
   let presetData: unknown;
   try {
     presetData = JSON.parse(doc.preset);
-    state = { ...JSON.parse(doc.state), history: doc.history, ...(doc.confirm ? { confirm: doc.confirm } : {}), ...(doc.reveals ? { reveals: doc.reveals } : {}), flip: doc.flip };
-    // Only the top-level flip is checked by the rules; one written into the state blob is ignored
-    if (!state.flip) delete state.flip;
+    // Rules check only the top-level copies of these fields, so any written into the state blob are ignored
+    const { history: _h, confirm: _c, reveals: _r, flip: _f, ...blob } = JSON.parse(doc.state);
+    state = { ...blob, history: doc.history, ...(doc.confirm ? { confirm: doc.confirm } : {}), ...(doc.reveals ? { reveals: doc.reveals } : {}), ...(doc.flip ? { flip: doc.flip } : {}) };
   } catch {
     return { ok: false, error: 'Stored draft is not valid JSON' };
   }
