@@ -8,6 +8,7 @@ import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
 import { decideClaim, freeSeat, renameSeat } from './claim';
+import { acceptFlip, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
 
@@ -43,6 +44,7 @@ export interface RoomDeps {
 }
 
 type Secret = { itemId: string; salt: string };
+type FlipSecret = { bit: Bit; salt: string };
 type Pending = NonNullable<DraftState['selection']>;
 
 const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
@@ -52,6 +54,7 @@ const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> => {
 
 const isSecretTurn = (turn: Turn | null | undefined): turn is Turn => !!turn?.blind && turn.action === 'pick';
 const pickRandom = (ids: string[]) => ids[Math.floor(Math.random() * ids.length)];
+const randomBit = (): Bit => (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? '1' : '0');
 const OUT_OF_DATE = 'The draft moved on; try again';
 
 /** One browser's view of one draft: claims a seat, applies this user's actions and advances overdue timers. */
@@ -69,6 +72,7 @@ export class Room {
   /** On a secret turn the pending choice stays in this browser; the shared draft would leak it. */
   private secretSelection: (Pending & { turnIndex: number }) | null = null;
   private revealing = new Set<number>();
+  private revealingFlip = false;
   private readonly secrets: Pick<Storage, 'getItem' | 'setItem'>;
 
   constructor(private d: RoomDeps) {
@@ -210,6 +214,48 @@ export class Room {
   setName(name: string) {
     return this.seated((s, team) => renameSeat(s, team, name));
   }
+  async proposeFlip() {
+    const secret: FlipSecret = { bit: randomBit(), salt: newSalt() };
+    const commit = await flipCommit(secret.bit, secret.salt);
+    this.secrets.setItem(this.flipKey, JSON.stringify(secret));
+    return this.seated((s, team) => proposeFlip(s, team, commit));
+  }
+  /** Cancels this captain's proposal, or declines the other captain's. */
+  cancelFlip() {
+    return this.seated((s, team) => cancelFlip(s, team));
+  }
+  acceptFlip() {
+    const bit = randomBit();
+    return this.seated((s, team, now) => acceptFlip(s, team, bit, now));
+  }
+  chooseSide(side: Team) {
+    return this.seated((s, team) => chooseSide(s, team, side));
+  }
+
+  private get flipKey() {
+    return `banpick-flip:${this.d.roomId}`;
+  }
+
+  /** The proposer's browser discloses its hidden bit as soon as the other captain has accepted. */
+  private async publishFlipReveal(s: DraftState, role: Role) {
+    const f = s.flip;
+    if (this.revealingFlip || role === 'spec' || !f || f.by !== role || !f.accept || f.reveal || f.forfeit) return;
+    let secret: FlipSecret | null = null;
+    try {
+      secret = JSON.parse(this.secrets.getItem(this.flipKey) ?? 'null');
+    } catch {
+      return;
+    }
+    if (!secret) return;
+    this.revealingFlip = true;
+    try {
+      const commit = await flipCommit(secret.bit, secret.salt);
+      await this.mutate((st) => (st.teams[role].owner === this.d.uid ? revealFlip(st, role, secret.bit, secret.salt, commit) : 'You do not hold that seat'));
+    } finally {
+      this.revealingFlip = false;
+    }
+  }
+
   release() {
     return this.seated((s, team) => {
       if (s.phase !== 'lobby') return 'The draft has started, so the seat cannot be released.';
@@ -224,6 +270,7 @@ export class Room {
    */
   async tick() {
     const s = this.state;
+    if (s?.phase === 'lobby') return this.tickFlip(s);
     if (!s || this.ticking || s.phase !== 'drafting' || !s.deadline || s.confirm || this.d.now() < s.deadline) return;
     const turn = currentTurn(s);
     if (isSecretTurn(turn) && !s.pausing) {
@@ -250,6 +297,19 @@ export class Room {
         const id = autoChoice(st);
         return id ? applyPick(st, turn.team, id, now, true, st.selection?.itemId === id && !!st.selection.random) : 'nothing to pick';
       });
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  /** The accepting captain's browser claims the flip once the proposer's reveal is overdue. */
+  private async tickFlip(s: DraftState) {
+    const f = s.flip;
+    if (this.ticking || !f || f.acceptedAt === undefined || f.reveal || f.forfeit || this.role === 'spec' || this.role === f.by) return;
+    if (this.d.now() < f.acceptedAt + FLIP_REVEAL_MS) return;
+    this.ticking = true;
+    try {
+      await this.seated((st, team, now) => forfeitFlip(st, team, now));
     } finally {
       this.ticking = false;
     }
@@ -312,6 +372,7 @@ export class Room {
       this.state = this.withSecrets(loaded.value, this.role);
       this.integrity = null;
       this.publishReveals(loaded.value, this.role);
+      void this.publishFlipReveal(loaded.value, this.role);
     } else {
       this.integrity = loaded ? loaded.error : 'Draft not found';
     }

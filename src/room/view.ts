@@ -26,6 +26,11 @@ export interface RoomPort {
   confirmNext(): Promise<void>;
   setName(name: string): Promise<void>;
   tick(): Promise<void>;
+  proposeFlip(): Promise<void>;
+  /** Cancels this captain's proposal, or declines the other captain's. */
+  cancelFlip(): Promise<void>;
+  acceptFlip(): Promise<void>;
+  chooseSide(side: Team): Promise<void>;
 }
 
 /** With this many options or fewer, the buttons render as large tiles. */
