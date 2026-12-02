@@ -59,7 +59,7 @@ test('invalid JSON lists errors with paths and line numbers', async ({ page }) =
 
   await jsonBox(page).fill('{\n  "name": "x"\n  "steps": []\n}');
   await validate(page).click();
-  await expect(errors(page).first()).toHaveText(/line \d+/);
+  await expect(errors(page).first()).toHaveText(/line 3\b/);
 });
 
 test('upload and drop a .json file', async ({ page }) => {
