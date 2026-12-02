@@ -1,10 +1,8 @@
 import { captainsOf, nameOf, sidesSettled } from '../captains';
 import { btn, h } from '../dom';
 import { FLIP_REVEAL_MS, flipNames, flipWinner } from '../flip';
-import type { Team } from '../model';
+import { TEAMS } from '../rules';
 import type { RoomPort } from './view';
-
-const TEAMS: Team[] = ['A', 'B'];
 
 /**
  * The lobby's sides panel: once two captains have joined they pick sides by hand or flip a coin. The coin sits in its own
@@ -32,17 +30,17 @@ export function flipPanel(room: RoomPort, now: () => number) {
       return;
     }
     el.hidden = false;
-    const askFlip = () => btn('\u{1FA99} Flip a coin', () => void room.proposeFlip(), { className: 'secondary' });
+    const askFlip = (label: string) => btn(`\u{1FA99} ${label}`, () => void room.proposeFlip(), { className: 'secondary' });
     if (!f) {
       setCoin(null);
       if (sidesSettled(s)) {
         const picked = line(`Sides picked: ${s.teams.A.name} is Team A, ${s.teams.B.name} is Team B`);
-        body.replaceChildren(picked, ...(captain ? [btn('\u{1FA99} Ask for a coin flip', () => void room.proposeFlip(), { className: 'secondary' })] : []));
+        body.replaceChildren(picked, ...(captain ? [askFlip('Ask for a coin flip')] : []));
       } else if (s.teams.A.owner || s.teams.B.owner) {
         el.hidden = true;
       } else {
         body.replaceChildren(...(captain
-          ? [...TEAMS.map((t) => btn(`I'll play Team ${t}`, () => void room.pickSide(t), { className: `team-${t}` })), askFlip()]
+          ? [...TEAMS.map((t) => btn(`I'll play Team ${t}`, () => void room.pickSide(t), { className: `team-${t}` })), askFlip('Flip a coin')]
           : [line('Captains are settling sides')]));
       }
       return;

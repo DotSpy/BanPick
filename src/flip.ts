@@ -54,7 +54,8 @@ export function proposeFlip(s: DraftState, uid: string, commit: string): string 
   return null;
 }
 
-export function cancelFlip(s: DraftState): string | null {
+export function cancelFlip(s: DraftState, uid: string): string | null {
+  if (!captainsOf(s).includes(uid)) return 'You are not a captain.';
   if (!s.flip) return 'No coin flip to cancel';
   if (s.flip.accept) return 'The coin flip was already accepted';
   s.flip = null;

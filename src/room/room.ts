@@ -7,7 +7,7 @@ import type { Preset, Team, Turn } from '../model';
 import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
-import { captainsOf, joinCaptain, leaveCaptain, pickSide, renameCaptain } from '../captains';
+import { isCaptain, joinCaptain, leaveCaptain, pickSide, renameCaptain, seatOf } from '../captains';
 import { acceptFlip, awaitingReveal, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit, type Flip } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
@@ -113,7 +113,7 @@ export class Room {
 
   /** True while this browser is one of the lobby's captains, seated or not. */
   get isCaptain() {
-    return !!this.state && captainsOf(this.state).includes(this.d.uid);
+    return isCaptain(this.state, this.d.uid);
   }
 
   joinCaptain(name: string) {
@@ -238,7 +238,7 @@ export class Room {
     return this.mutateAndEmit((s) => proposeFlip(s, this.d.uid, commit));
   }
   cancelFlip() {
-    return this.mutateAndEmit((s) => (captainsOf(s).includes(this.d.uid) ? cancelFlip(s) : 'You are not a captain.'));
+    return this.mutateAndEmit((s) => cancelFlip(s, this.d.uid));
   }
   acceptFlip() {
     const bit = randomBit();
@@ -328,7 +328,7 @@ export class Room {
 
   private seated(change: (s: DraftState, team: Team, now: number) => string | null) {
     return this.mutateAndEmit((s, now) => {
-      const team = (['A', 'B'] as Team[]).find((t) => s.teams[t].owner === this.d.uid);
+      const team = seatOf(s, this.d.uid);
       return team ? change(s, team, now) : 'You do not hold a seat';
     });
   }
@@ -379,7 +379,7 @@ export class Room {
     this.retries = 0;
     const loaded = doc ? draftFromDoc(doc) : null;
     if (loaded?.ok) {
-      this.role = (['A', 'B'] as Team[]).find((t) => loaded.value.teams[t].owner === this.d.uid) ?? 'spec';
+      this.role = seatOf(loaded.value, this.d.uid) ?? 'spec';
       this.state = this.withSecrets(loaded.value, this.role);
       this.integrity = null;
       this.publishReveals(loaded.value, this.role);

@@ -2,7 +2,7 @@ import type { DraftState } from './draft';
 import { awaitingReveal, flipPending, flipWinner } from './flip';
 import type { Team } from './model';
 import { cleanName, freeSeat } from './room/claim';
-import { otherTeam } from './rules';
+import { otherTeam, TEAMS } from './rules';
 
 /**
  * Captains join a lobby by name, without a side. Once two have joined they settle sides by hand or by the coin flip,
@@ -15,10 +15,12 @@ export const captainsOf = (s: DraftState): string[] =>
 
 export const sidesSettled = (s: DraftState) => !!(s.teams.A.owner && s.teams.B.owner);
 
-export const isCaptain = (s: DraftState, uid: string) => captainsOf(s).includes(uid);
+export const isCaptain = (s: DraftState | null, uid: string) => !!s && captainsOf(s).includes(uid);
+
+export const seatOf = (s: DraftState, uid: string): Team | undefined => TEAMS.find((t) => s.teams[t].owner === uid);
 
 export function nameOf(s: DraftState, uid: string): string {
-  const seat = (['A', 'B'] as Team[]).find((t) => s.teams[t].owner === uid);
+  const seat = seatOf(s, uid);
   return s.captainNames?.[uid] ?? (seat ? s.teams[seat].name : 'Captain');
 }
 
@@ -32,7 +34,7 @@ export function joinCaptain(s: DraftState, uid: string, name: string): string | 
   s.captains = [...captains, uid];
   s.captainNames = { ...s.captainNames, [uid]: clean };
   // A captain who left after sides were settled left a free seat; sides stay as they were
-  const free = (['A', 'B'] as Team[]).find((t) => !s.teams[t].owner);
+  const free = TEAMS.find((t) => !s.teams[t].owner);
   if (free && s.teams[otherTeam(free)].owner) seat(s, free, uid);
   return null;
 }
@@ -55,7 +57,7 @@ export function leaveCaptain(s: DraftState, uid: string): string | null {
   s.captains = captains.filter((c) => c !== uid);
   const { [uid]: _, ...rest } = s.captainNames ?? {};
   s.captainNames = rest;
-  const mine = (['A', 'B'] as Team[]).find((t) => s.teams[t].owner === uid);
+  const mine = seatOf(s, uid);
   if (mine) freeSeat(s, mine);
   const f = s.flip;
   // A settled flip goes with the last seated captain, or new captains could never settle sides
@@ -79,7 +81,7 @@ export function seatCaptains(s: DraftState, uid: string, side: Team): void {
   const other = captainsOf(s).find((c) => c !== uid);
   seat(s, side, uid);
   if (other) seat(s, otherTeam(side), other);
-  else Object.assign(s.teams[otherTeam(side)], { name: `Team ${otherTeam(side)}`, owner: null, connected: false, ready: false, captain: null });
+  else freeSeat(s, otherTeam(side));
 }
 
 function seat(s: DraftState, t: Team, uid: string) {
@@ -92,7 +94,7 @@ export function renameCaptain(s: DraftState, uid: string, name: string): string 
   if (!clean) return 'Enter a name.';
   if (!isCaptain(s, uid)) return 'You are not a captain.';
   s.captainNames = { ...s.captainNames, [uid]: clean };
-  const mine = (['A', 'B'] as Team[]).find((t) => s.teams[t].owner === uid);
+  const mine = seatOf(s, uid);
   if (mine) s.teams[mine].name = s.teams[mine].captain = clean;
   return null;
 }

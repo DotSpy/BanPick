@@ -8,6 +8,7 @@ export const findItem = (preset: Preset, pool: string, id: string) => preset.poo
 export const choiceOf = (preset: Preset, { action, target }: Pick<Turn, 'action' | 'target'>, id: string): { item: Pick<Item, 'name' | 'image'> | undefined; size: IconSize } =>
   action === 'choose' ? { item: { name: id, image: preset.tagging.images?.[id] }, size: 'medium' } : { item: findItem(preset, target, id), size: preset.pools[target]?.iconSize ?? 'medium' };
 
+export const TEAMS: Team[] = ['A', 'B'];
 export const otherTeam = (t: Team): Team => (t === 'A' ? 'B' : 'A');
 
 export type TagAssignment = Record<Team, string | null>;

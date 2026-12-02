@@ -5,7 +5,7 @@ import { itemIcon } from '../icon';
 import { finishedView } from '../results-view';
 import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
-import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, sideSections, visibleHistory } from '../rules';
+import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, TEAMS, shownList, sideSections, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
 import { captainsOf, heldByFlip, nameOf as captainName } from '../captains';
@@ -229,7 +229,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     nameBox.sync(inLobby && (choosing || room.isCaptain), choosing, captainsOf(s).length >= 2);
     watchButton.hidden = !choosing;
     share.hidden = !inLobby;
-    const ready = (['A', 'B'] as Team[]).filter((t) => s.teams[t].ready).length;
+    const ready = TEAMS.filter((t) => s.teams[t].ready).length;
     const steps = stepLines(s.preset).map((l, i) => `${i + 1}. ${l.text}`).join('\n');
     if (inLobby) {
       head.replaceChildren(
@@ -248,7 +248,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     }
     // Seats exist once sides are settled (one may be free again if its captain left); until then captains have no side
     const seated = !!(s.teams.A.owner || s.teams.B.owner);
-    seats.replaceChildren(...(!inLobby ? [] : seated ? (['A', 'B'] as Team[]).map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
+    seats.replaceChildren(...(!inLobby ? [] : seated ? TEAMS.map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
     flip.sync();
 
     const body: Node[] = [timeline(s.preset, s, viewer)];

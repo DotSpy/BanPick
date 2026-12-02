@@ -64,12 +64,12 @@ describe('coin flip', () => {
   it('can be cancelled or declined until accepted', () => {
     const s = joined();
     proposeFlip(s, 'ua', 'c'.repeat(64));
-    expect(cancelFlip(s)).toBeNull();
+    expect(cancelFlip(s, 'ub')).toBeNull();
     expect(s.flip).toBeNull();
 
     proposeFlip(s, 'ua', 'c'.repeat(64));
     acceptFlip(s, 'ub', '1', 5);
-    expect(cancelFlip(s)).not.toBeNull();
+    expect(cancelFlip(s, 'ub')).not.toBeNull();
   });
 
   it('accepts only a reveal by the proposer that matches the commit', async () => {

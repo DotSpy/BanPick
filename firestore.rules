@@ -145,7 +145,7 @@ service cloud.firestore {
         let halfB = r.ownerB != null && r.ownerA == null;
         return !(me in captains()) && captains().size() < 2
           && q.captains == captains().concat([me])
-          && ((!halfA && !halfB && q.ownerA == r.ownerA && q.ownerB == r.ownerB)
+          && ((!halfA && !halfB && seatsSame())
             || (halfA && q.ownerA == r.ownerA && q.ownerB == me)
             || (halfB && q.ownerB == r.ownerB && q.ownerA == me));
       }
@@ -341,7 +341,7 @@ service cloud.firestore {
         // Seat owners write draft state, and captains in the lobby (names). Preset, turnTeams and recorded history are
         // fixed; see the helpers above.
         (
-          (isSeat() || (isCaptain() && resource.data.phase == 'lobby')) &&
+          (isSeat() || (resource.data.phase == 'lobby' && isCaptain())) &&
           seatsSame() &&
           changed().hasOnly(['state', 'phase', 'deadline', 'turnIndex', 'updatedAt', 'history', 'confirm']) &&
           phaseOk() &&
