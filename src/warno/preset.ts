@@ -13,7 +13,7 @@ interface MapDef {
   icon?: string;
 }
 
-/** Source format of the built-in WARNO presets: steps as "TEAM ACTION TARGET TIMER [PAUSE|ready]". */
+/** Source format of the built-in WARNO presets: steps as "TEAM ACTION TARGET TIMER [PAUSE|ready] [blind]". */
 interface WarnoPresetDef {
   id: string;
   name: string;
@@ -36,7 +36,9 @@ const mapIdsOfPool = (pool: string): string[] => {
 export const SIDES = ['nato', 'pact'];
 
 function parseStep(text: string, random = false): Step {
-  const [team, action, target, timer = '0', pause] = text.trim().split(/\s+/);
+  const [team, action, target, timer = '0', ...flags] = text.trim().split(/\s+/);
+  const blind = flags.includes('blind');
+  const pause = flags.find((f) => f !== 'blind');
   const step: Step = { team: team as Step['team'], action: action as Step['action'], count: 1 };
   if (target === 'side') {
     step.action = 'choose';
@@ -49,6 +51,7 @@ function parseStep(text: string, random = false): Step {
   if (Number(timer) > 0) step.timer = Number(timer);
   if (pause === 'ready') step.pause = 'ready';
   else if (pause !== undefined && Number(pause) > 0) step.pause = Number(pause);
+  if (blind) Object.assign(step, { blind: true, reveal: 'end' });
   return step;
 }
 

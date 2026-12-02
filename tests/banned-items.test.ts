@@ -52,12 +52,4 @@ describe('banned options stay in the pool', () => {
 
     expect(select).not.toHaveBeenCalled();
   });
-
-  it('still removes a picked item from the pool', async () => {
-    const { root, b } = await afterBan();
-    await b.act('x');
-    await flush();
-
-    expect([...root.querySelectorAll('.items button')].map((t) => t.textContent)).toEqual(['y', 'z']);
-  });
 });

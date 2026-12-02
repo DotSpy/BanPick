@@ -78,6 +78,12 @@ export function isBanned(ctx: Ctx, turn: Turn, itemId: string, history: Entry[] 
   return history.some((e) => e.action === 'ban' && e.target === turn.target && e.itemId === itemId);
 }
 
+/** Teams that picked the item from this turn's pool in `history`, A before B. */
+export function pickersOf(turn: Turn, itemId: string, history: Entry[]): Team[] {
+  if (turn.action === 'choose') return [];
+  return (['A', 'B'] as const).filter((t) => history.some((e) => e.action === 'pick' && e.team === t && e.target === turn.target && e.itemId === itemId));
+}
+
 export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
   const { preset } = ctx;
   if (!itemsFor(preset, turn).includes(itemId)) return false;
@@ -97,9 +103,9 @@ export function isAvailable(ctx: Ctx, turn: Turn, itemId: string): boolean {
   });
 }
 
-/** Options to show: the available ones plus banned ones that would otherwise be available, in pool order. `history` is the viewer's view of it, so hidden blind bans stay hidden. */
+/** Options to show: the available ones plus banned and picked ones that pass the turn's restriction, in pool order. `history` is the viewer's view of it, so hidden blind bans and picks stay hidden. */
 export function shownList(ctx: Ctx, turn: Turn, history: Entry[] = ctx.history): string[] {
-  return itemsFor(ctx.preset, turn).filter((id) => isAvailable(ctx, turn, id) || (isBanned(ctx, turn, id, history) && passesRestriction(ctx, turn, id)));
+  return itemsFor(ctx.preset, turn).filter((id) => isAvailable(ctx, turn, id) || ((isBanned(ctx, turn, id, history) || pickersOf(turn, id, history).length > 0) && passesRestriction(ctx, turn, id)));
 }
 
 export function availableList(ctx: Ctx, turn: Turn): string[] {

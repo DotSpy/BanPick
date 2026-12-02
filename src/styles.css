@@ -453,6 +453,17 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
   background: linear-gradient(to top right, var(--x)), linear-gradient(to bottom right, var(--x));
 }
 
+/* Picked options stay in place too: greyed out with a badge naming who picked them, no cross */
+.items button.picked { color: var(--muted); cursor: not-allowed; }
+.items button.picked:disabled { opacity: 1; background: transparent; }
+.items button.picked .tile-name { opacity: 0.45; }
+.items button.picked .icon-img, .items button.picked .icon-fallback { opacity: 0.5; filter: grayscale(1); }
+.items button:has(.pick-badges) { position: relative; }
+.pick-badges { position: absolute; top: 2px; left: 2px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; }
+.pick-badge { padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; background: var(--surface); font-size: 0.6rem; font-weight: 700; line-height: 1.4; letter-spacing: 0.03em; white-space: nowrap; }
+.pick-badge.team-A { color: #5b9cf5; }
+.pick-badge.team-B { color: #f0a04b; }
+
 /* Icon wrapper (carries the "Hold to enlarge" title) */
 .icon-wrap { position: relative; display: inline-flex; flex: none; line-height: 0; vertical-align: middle; }
 .icon-wrap .icon-img { margin: 0; }
@@ -669,6 +680,12 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 .match-side { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; list-style: none; }
 .match-side li { display: flex; align-items: center; gap: var(--s-2); font-size: 1.05rem; }
 .match-side.team-A li { flex-direction: row-reverse; text-align: right; }
+.match-div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.match-side.team-A .match-div { align-items: flex-end; }
+.pick-order { font-size: 0.7rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 0 var(--s-1); border-radius: 4px; border: 1px solid currentColor; }
+.pick-order.first { color: #4cc38a; }
+.pick-order.counter { color: #e8b04b; }
+.pick-order.blind { color: #a98bf0; }
 .match-side .icon-img, .match-side .icon-fallback { width: 48px; height: 48px; }
 .match-map { display: flex; flex-direction: column; align-items: center; gap: var(--s-1); text-align: center; }
 .match-map strong { font-size: 1.1rem; }
@@ -679,4 +696,5 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
   .match-head, .result-match { grid-template-columns: 1fr 1fr; }
   .match-head > span, .match-map { grid-column: 1 / -1; grid-row: 1; }
   .match-side.team-A li { flex-direction: row; text-align: left; }
+  .match-side.team-A .match-div { align-items: flex-start; }
 }

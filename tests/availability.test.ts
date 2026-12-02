@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPick, currentTurn, type DraftState } from '../src/draft';
-import { availableList } from '../src/rules';
+import type { Team } from '../src/model';
+import { availableList, pickersOf, shownList, visibleHistory } from '../src/rules';
 import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 const options = (s: DraftState) => availableList(s, currentTurn(s)!);
@@ -132,5 +133,39 @@ describe('skipping turns without options', () => {
     applyPick(s, 'A', 'only', 0, false);
 
     expect(s.phase).toBe('done');
+  });
+});
+
+describe('shown options', () => {
+  const shown = (s: DraftState, viewer: Team | null = currentTurn(s)!.team) => shownList(s, currentTurn(s)!, visibleHistory(s, currentTurn(s)!, viewer));
+
+  it('keeps a picked map in place and names who picked it', () => {
+    const s = started(makePreset([step('A', 'pick', 'maps'), step('B', 'pick', 'maps')]));
+    applyPick(s, 'A', 'map-2', 0, false);
+
+    expect([shown(s), pickersOf(currentTurn(s)!, 'map-2', s.history)]).toEqual([['map-1', 'map-2', 'map-3'], ['A']]);
+  });
+
+  it('names both teams for a mirror pick in a shared pool', () => {
+    const s = started(makePreset([step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions'), step('A', 'ban', 'maps')]));
+    applyPick(s, 'A', 'cav', 0, false);
+    applyPick(s, 'B', 'cav', 0, false);
+
+    expect(pickersOf({ ...currentTurn(s)!, target: 'divisions' }, 'cav', s.history)).toEqual(['A', 'B']);
+  });
+
+  it('keeps the other side\'s picked divisions hidden on a restricted turn', () => {
+    const s = started(makePreset([step('A', 'choose', 'side'), step('A', 'pick', 'divisions', { restrict: 'tag' }), step('B', 'pick', 'divisions', { restrict: 'tag' })], { tagging: sideTagging() }));
+    applyPick(s, 'A', 'nato', 0, false);
+    applyPick(s, 'A', 'cav', 0, false);
+
+    expect(shown(s)).toEqual(['gd', 'tank']);
+  });
+
+  it('does not show a hidden blind pick to the opponent', () => {
+    const s = started(makePreset([step('A', 'pick', 'maps', { blind: true, reveal: 'end' }), step('B', 'pick', 'maps')]));
+    applyPick(s, 'A', 'map-2', 0, false);
+
+    expect(shown(s, 'B')).not.toContain('map-2');
   });
 });
