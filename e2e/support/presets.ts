@@ -54,6 +54,7 @@ export const presets: Record<PresetKey, Preset> = {
       step('B', 'pick', { pool: 's' }),
       step('A', 'pick', { pool: 'x' }),
       step('B', 'pick', { pool: 'x' }),
+      step('A', 'pick', { pool: 's' }),
     ],
   ),
   exhaust: make(
