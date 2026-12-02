@@ -2,10 +2,11 @@ import { btn, h } from './dom';
 import type { DraftState } from './draft';
 import { itemIcon } from './icon';
 import type { Team } from './model';
-import { draftResults, formatDuration, teamTitle, unmatched, type Choice, type DraftResults } from './results';
+import { draftResults, formatDuration, PICK_ORDER_LABEL, teamTitle, unmatched, type Choice, type DraftResults, type PickOrder } from './results';
 
 const TEAM_COLOUR: Record<Team, string> = { A: '#5b9cf5', B: '#f0a04b' };
 const ACTION_COLOUR = { ban: '#e5645f', pick: '#4cc38a', choose: '#4cc38a' };
+const PICK_ORDER_COLOUR = { first: '#4cc38a', counter: '#e8b04b', blind: '#a98bf0' };
 
 /** Singular label for a one-item row ("maps" becomes "map"). */
 const rowLabel = (target: string, count: number) => (count === 1 ? target.replace(/s$/, '') : target);
@@ -31,7 +32,11 @@ const gameLabel = (r: DraftResults, i: number) => (r.matches.length === 1 ? 'Map
 /** One row per map: Team A's divisions on the left, the map in the middle, Team B's on the right. */
 function matchesView(r: DraftResults): HTMLElement {
   const side = (team: Team, list: Choice[]) =>
-    h('ul', { className: `match-side team-${team}` }, ...list.map((c) => h('li', {}, itemIcon(c, '', 'large'), h('span', { textContent: c.name }))));
+    h('ul', { className: `match-side team-${team}` }, ...list.map((c) =>
+      h('li', {}, itemIcon(c, '', 'large'),
+        h('div', { className: 'match-div' },
+          h('span', { textContent: c.name }),
+          ...(c.order ? [h('span', { className: `pick-order ${c.order}`, textContent: PICK_ORDER_LABEL[c.order] })] : [])))));
   return h('section', { className: 'result-matches' },
     h('div', { className: 'match-head' }, ...[r.teams[0], null, r.teams[1]].map((t) => (t ? h('h3', { className: `team-${t.team}`, textContent: teamTitle(t) }) : h('span')))),
     ...r.matches.map((m, i) =>
@@ -95,7 +100,26 @@ const clip = (ctx: CanvasRenderingContext2D, text: string, width: number) => {
   return out;
 };
 
-type Loaded = { name: string; img: HTMLImageElement | null; by?: string };
+/** Pick order label as on the page: coloured text in a rounded outline. Starts at `x`, or ends there when `rightAligned`; `y` is its middle. */
+export function drawPickOrder(ctx: CanvasRenderingContext2D, order: PickOrder, x: number, y: number, rightAligned: boolean) {
+  const [padX, height] = [4, 16];
+  const text = PICK_ORDER_LABEL[order].toUpperCase();
+  ctx.font = `600 11px ${FONT}`;
+  const width = ctx.measureText(text).width + 2 * padX;
+  const left = rightAligned ? x - width : x;
+  ctx.strokeStyle = PICK_ORDER_COLOUR[order];
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(left, y - height / 2, width, height, 4);
+  ctx.stroke();
+  const align = ctx.textAlign;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = PICK_ORDER_COLOUR[order];
+  ctx.fillText(text, left + padX, y + 1);
+  ctx.textAlign = align;
+}
+
+type Loaded = { name: string; img: HTMLImageElement | null; by?: string; order?: PickOrder };
 
 /** PNG of the step order and the results laid out like the result page: shared rows, then picks, then muted bans per team. Item images are loaded CORS-safe first; failures draw a letter tile. */
 export async function resultsImage(r: DraftResults): Promise<Blob | null> {
@@ -105,7 +129,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
     if (!images.has(image)) images.set(image, loadImage(image));
     return images.get(image)!;
   };
-  const load = (list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, img: await imageOf(c) })));
+  const load = (list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, order: c.order, img: await imageOf(c) })));
   const rest = unmatched(r);
   const rows = (groups: { target: string; list: Choice[] }[]) => Promise.all(groups.map(async (g) => ({ target: g.target, list: await load(g.list) })));
   // The step order shows the same icons as the on-screen timeline, so every step icon is awaited before drawing
@@ -253,7 +277,11 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
           ctx.font = `17px ${FONT}`;
           ctx.fillStyle = TEXT;
           ctx.textAlign = isA ? 'right' : 'left';
-          ctx.fillText(clip(ctx, it.name, sideW - pad - divIcon - 24), isA ? ix - 12 : ix + divIcon + 12, iy + divIcon / 2);
+          const tx = isA ? ix - 12 : ix + divIcon + 12;
+          ctx.fillText(clip(ctx, it.name, sideW - pad - divIcon - 24), tx, iy + divIcon / 2 - (it.order ? 8 : 0));
+          if (it.order) {
+            drawPickOrder(ctx, it.order, tx, iy + divIcon / 2 + 12, isA);
+          }
         });
       };
       side(m.A, true);

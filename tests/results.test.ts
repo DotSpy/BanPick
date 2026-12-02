@@ -102,6 +102,42 @@ describe('matches', () => {
     expect(names(m)).toEqual([['map-1', ['d1', 'd2'], []], ['map-2', ['d3'], []]]);
   });
 
+  /** Pick order label of each division, per team. */
+  const orders = (g: ReturnType<typeof games>[number]) => ({ A: g.A.map((c) => c.order), B: g.B.map((c) => c.order) });
+
+  it('marks the division picked first and the one that counterpicked after seeing it', () => {
+    const m = games(
+      [step('A', 'pick', 'maps'), step('B', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions', { count: 2 }), step('A', 'pick', 'divisions')],
+      ['map-1', 'map-2', 'd1', 'd2', 'd3', 'd4'],
+    );
+
+    expect(m.map(orders)).toEqual([{ A: ['first'], B: ['counter'] }, { A: ['counter'], B: ['first'] }]);
+  });
+
+  it('labels each division of a team game on its own (1-2-2-1)', () => {
+    const m = games(
+      [step('A', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions', { count: 2 }), step('A', 'pick', 'divisions', { count: 2 }), step('B', 'pick', 'divisions')],
+      ['map-1', 'd1', 'd2', 'd3', 'd4', 'd5', 'd6'],
+    );
+
+    expect(orders(m[0])).toEqual({ A: ['first', 'counter', 'counter'], B: ['counter', 'counter', 'counter'] });
+  });
+
+  it('marks picks made without seeing the other side as blind', () => {
+    const m = games(
+      [step('A', 'pick', 'maps'), step('A', 'pick', 'divisions', { blind: true, reveal: 'end' }), step('B', 'pick', 'divisions', { blind: true, reveal: 'end' })],
+      ['map-1', 'd1', 'd2'],
+    );
+
+    expect(orders(m[0])).toEqual({ A: ['blind'], B: ['blind'] });
+  });
+
+  it('counts a blind pick made after the opponent\'s revealed pick as a counterpick', () => {
+    const m = games([step('A', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions', { blind: true, reveal: 'end' })], ['map-1', 'd1', 'd2']);
+
+    expect(orders(m[0])).toEqual({ A: ['first'], B: ['counter'] });
+  });
+
   it('is empty for drafts without both a map and a division pool', () => {
     const preset = makePreset([step('A', 'pick', 'maps')]);
     delete preset.pools.divisions;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyPick, autoChoice, confirmNext, currentTurn, picksOf, resumeFromPause, verifyState, type DraftState } from '../src/draft';
 import type { Preset, Team } from '../src/model';
-import { availableList, tagsOf } from '../src/rules';
+import { availableList, tagsOf, visibleHistory } from '../src/rules';
 import { validatePreset } from '../src/schema';
 import { expandSteps } from '../src/turns';
 import presetsJson from '../src/warno/data/presets.json';
@@ -67,7 +67,7 @@ describe('built-in presets', () => {
       const target = t.action === 'choose' ? 'side' : t.target === 'maps' ? 'map' : 'division';
       const verb = t.action === 'choose' ? 'pick' : t.action;
       const pause = t.pause === undefined ? '' : ` ${t.pause}`;
-      return `${t.team} ${verb} ${target} ${t.timer}${pause}`;
+      return `${t.team} ${verb} ${target} ${t.timer}${pause}${t.blind ? ' blind' : ''}`;
     });
 
     expect(turns).toEqual(source);
@@ -183,6 +183,14 @@ describe('WARNO: shared division pool', () => {
     expect(options(s)).toContain(first);
   });
 
+  it('hides division picks from the other team until the draft ends', () => {
+    const s = open();
+    play(s, 7); // 5 map turns, A's 2 division picks
+    const seenByB = visibleHistory(s, currentTurn(s), 'B').filter((e) => e.target === 'divisions');
+
+    expect(seenByB.map((e) => e.itemId)).toEqual(['', '']);
+  });
+
   it('the same team cannot pick a division twice', () => {
     const s = open();
     play(s, 5);
@@ -197,6 +205,15 @@ describe('WARNO: exclusive division pool', () => {
   it('a division picked by one team is taken for the other', () => {
     const s = started(preset('open-exclusive'));
     play(s, 5);
+    let first = '';
+    play(s, 1, (opts) => (first = opts[0]));
+
+    expect(options(s)).not.toContain(first);
+  });
+
+  it('1v1 Best of 3 does not let the other team pick the same division', () => {
+    const s = started(preset('1v1-bo3'));
+    play(s, 9); // 7 map turns, 2 division bans
     let first = '';
     play(s, 1, (opts) => (first = opts[0]));
 

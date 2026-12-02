@@ -97,3 +97,25 @@ describe('builder side panel', () => {
     expect(css).toMatch(/\.builder-side \{ position: sticky; top: 16px; max-height: calc\(100vh - 32px\); overflow: auto/);
   });
 });
+
+describe('picked tile badge', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+  it('keeps the badge at full strength on a disabled picked tile', () => {
+    const rule = css.split('\n').find((l) => l.startsWith('.items button.picked:disabled {')) ?? '';
+
+    expect(rule).toContain('opacity: 1');
+  });
+
+  it('drops the lighter disabled background on a picked tile, which full opacity would otherwise show', () => {
+    const rule = css.split('\n').find((l) => l.startsWith('.items button.picked:disabled {')) ?? '';
+
+    expect(rule).toContain('background: transparent');
+  });
+
+  it('dims the picked tile name like a disabled tile, so picked tiles never look brighter than waiting ones', () => {
+    const rule = css.split('\n').find((l) => l.startsWith('.items button.picked .tile-name {')) ?? '';
+
+    expect(rule).toContain('opacity: 0.45');
+  });
+});

@@ -1,11 +1,11 @@
 import { btn, h } from '../dom';
 import { currentTurn, type DraftState } from '../draft';
-import type { IconSize, Team, Turn } from '../model';
+import type { Entry, IconSize, Team, Turn } from '../model';
 import { itemIcon } from '../icon';
 import { finishedView } from '../results-view';
 import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
-import { availableList, choiceOf, isAvailable, otherTeam, shownList, visibleHistory } from '../rules';
+import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
 
 /** What the view needs from a room; `Room` satisfies it. */
@@ -56,10 +56,20 @@ const tileIcon = (item: Parameters<typeof itemIcon>[0], size: IconSize, key: str
   return fresh;
 };
 
-function itemButton(s: DraftState, turn: Turn, id: string, disabled: boolean, selected: boolean, onClick: () => void) {
+/** Badge text for a team's pick, from the viewer's side: their own team, the opponent, or the team letter for spectators. */
+const pickLabel = (team: Team, viewer: Team | null) => (viewer === null ? `${team} PICK` : team === viewer ? 'YOUR PICK' : 'OPPONENT PICK');
+
+/** `history` is the viewer's view of it, so a hidden blind pick gets no badge. */
+function itemButton(s: DraftState, turn: Turn, id: string, disabled: boolean, selected: boolean, onClick: () => void, history: Entry[], viewer: Team | null) {
   const { item, size } = choiceOf(s.preset, turn, id);
-  const banned = !isAvailable(s, turn, id);
-  return h('button', { type: 'button', disabled: disabled || banned, className: `${selected ? 'selected ' : ''}${banned ? 'banned ' : ''}tile-${size}`.trim(), ariaPressed: String(selected), title: item?.name ?? id, onclick: onClick }, tileIcon(item, size, `${turn.action}:${turn.target}:${id}:${size}`), h('span', { className: 'tile-name', textContent: item?.name ?? id }));
+  const available = isAvailable(s, turn, id);
+  const banned = !available && isBanned(s, turn, id, history);
+  const picked = !available && !banned;
+  const state = banned ? 'banned ' : picked ? 'picked ' : '';
+  const badges = pickersOf(turn, id, history).map((t) => h('span', { className: `pick-badge team-${t}`, textContent: pickLabel(t, viewer) }));
+  return h('button', { type: 'button', disabled: disabled || !available, className: `${selected ? 'selected ' : ''}${state}tile-${size}`.trim(), ariaPressed: String(selected), title: item?.name ?? id, onclick: onClick },
+    ...(badges.length ? [h('span', { className: 'pick-badges' }, ...badges)] : []),
+    tileIcon(item, size, `${turn.action}:${turn.target}:${id}:${size}`), h('span', { className: 'tile-name', textContent: item?.name ?? id }));
 }
 
 /** Last tile of a random-enabled step: resolves the turn with a random available item. */
@@ -224,7 +234,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
         body.push(confirmStatus(s, viewer));
         if (!s.confirm[viewer]) body.push(btn('Confirm', () => void room.confirmNext()));
       }
-      const shown = shownList(s, turn, visibleHistory(s, turn, viewer));
+      const seen = visibleHistory(s, turn, viewer);
+      const shown = shownList(s, turn, seen);
       if (turn.step !== lastStep) {
         filter = { query: '', tab: null };
         search.value = '';
@@ -235,7 +246,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const refocus = document.activeElement === search;
       if (tabs.length || shown.length > SEARCH_FROM) body.push(filterBar(tabs));
       const sel = room.selection;
-      const tiles = options.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id)));
+      const tiles = options.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer));
       if (turn.random) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
       body.push(h('div', { className: shown.length <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles));
       if (!options.length) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));

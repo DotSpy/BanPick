@@ -1,6 +1,7 @@
 import type { DraftState } from './draft';
 import type { Entry, IconSize, Team, Turn } from './model';
-import { choiceOf, visibleHistory } from './rules';
+import { choiceOf, isRevealed, otherTeam, visibleHistory } from './rules';
+import { turnsOf } from './turns';
 
 export interface Choice {
   id: string;
@@ -10,6 +11,8 @@ export interface Choice {
   size?: IconSize;
   /** Name of the team that picked it; set on shared results. */
   by?: string;
+  /** How a division in a match was picked. */
+  order?: PickOrder;
 }
 export interface Group {
   target: string;
@@ -23,6 +26,8 @@ export interface TeamResult {
   chosen: string | null;
   groups: Group[];
 }
+/** How a team picked its divisions for a game: first, after seeing the opponent's, or blind without seeing them. */
+export type PickOrder = 'first' | 'counter' | 'blind';
 /** One game: a picked map and the divisions each team plays on it. */
 export interface Match {
   map: Choice;
@@ -60,15 +65,28 @@ function pairMatches(state: DraftState, entries: Entry[]): Match[] {
   if (!state.preset.pools.maps || !state.preset.pools.divisions) return [];
   const picks = (target: string, team?: Team) => entries.filter((e) => e.action === 'pick' && e.target === target && (!team || e.team === team));
   const maps = picks('maps').map((e) => ({ ...choiceFor(state, e), by: state.teams[e.team].name }));
-  const [a, b] = TEAMS.map((t) => picks('divisions', t).map((e) => choiceFor(state, e)));
+  const [a, b] = TEAMS.map((t) => picks('divisions', t));
   if (!maps.length || (!a.length && !b.length)) return [];
-  const share = (list: Choice[], i: number) => {
+  const share = (list: Entry[], i: number) => {
     const [base, extra] = [Math.floor(list.length / maps.length), list.length % maps.length];
     const start = i * base + Math.min(i, extra);
     return list.slice(start, start + base + (i < extra ? 1 : 0));
   };
-  return maps.map((map, i) => ({ map, A: share(a, i), B: share(b, i) }));
+  const turns = turnsOf(state.preset);
+  return maps.map((map, i) => {
+    const mine: Record<Team, Entry[]> = { A: share(a, i), B: share(b, i) };
+    /** Counter when an opponent's division on this map was visible at this pick's turn; else blind on a blind step; else first. */
+    const orderOf = (team: Team, e: Entry): PickOrder => {
+      const turn = turns[e.index];
+      if (mine[otherTeam(team)].some((o) => o.index < e.index && isRevealed(state, o, turn))) return 'counter';
+      return turn?.blind ? 'blind' : 'first';
+    };
+    const side = (team: Team) => mine[team].map((e) => ({ ...choiceFor(state, e), order: orderOf(team, e) }));
+    return { map, A: side('A'), B: side('B') };
+  });
 }
+
+export const PICK_ORDER_LABEL: Record<PickOrder, string> = { first: 'Pick', counter: 'Counterpick', blind: 'Blind pick' };
 
 /** What is left to show beside the matches: shared results and team groups without the paired picks. */
 export function unmatched(r: DraftResults): Pick<DraftResults, 'shared' | 'teams'> {
