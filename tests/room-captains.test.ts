@@ -69,6 +69,7 @@ describe('captains in a room', () => {
   it('lets the captains of an older seated lobby get ready and start', async () => {
     const { open, docs, preset } = await setup();
     const s = createState('r', preset, { A: 'Alice', B: 'Bob' }, 0);
+    delete s.captains;
     Object.assign(s.teams.A, { owner: 'ua', connected: true });
     Object.assign(s.teams.B, { owner: 'ub', connected: true });
     docs.set('r', draftToDoc(s, 0));

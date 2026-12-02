@@ -103,6 +103,8 @@ export function createState(id: string, preset: Preset, teamNames: { A: string; 
     turnIndex: 0,
     deadline: null,
     history: [],
+    // An empty list, not none: drafts without one predate captains and still allow the old seat claim
+    captains: [],
     teams: { A: team(teamNames.A), B: team(teamNames.B) },
     spectators: 0,
     serverNow: now,

@@ -96,9 +96,9 @@ describe('firestoreDraftStore against the emulator', () => {
     let seen: DraftDoc | null = null;
     store.subscribe('r', (d) => (seen = d), () => {});
 
-    await store.transact('r', (cur) => ({ ...cur!, ownerA: 'u1' }));
+    await store.transact('r', (cur) => ({ ...cur!, captains: ['u1'] }));
 
-    await waitFor(() => (seen as DraftDoc | null)?.ownerA === 'u1');
+    await waitFor(() => (seen as DraftDoc | null)?.captains?.[0] === 'u1');
   });
 
   it('transact removes a flip the new document no longer has', async () => {

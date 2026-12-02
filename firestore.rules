@@ -149,17 +149,21 @@ service cloud.firestore {
             || (halfA && q.ownerA == r.ownerA && q.ownerB == me)
             || (halfB && q.ownerB == r.ownerB && q.ownerA == me));
       }
-      // A captain removes only themselves and frees only their own seat. The coin flip winner stays until they choose.
+      // A captain removes only themselves and frees only their own seat. The coin flip winner stays until they choose,
+      // and the accepter until the coin arrives. Leaving drops an unaccepted flip, and a settled one once no seat is held,
+      // so it can be neither accepted by a newcomer nor block new captains from settling sides.
       function leaveOk() {
         let r = resource.data;
         let q = request.resource.data;
         let me = request.auth.uid;
         let o = oldFlip();
+        let drop = o != null && (!('accept' in o) || ('side' in o && q.ownerA == null && q.ownerB == null));
         return isCaptain() && q.captains == captains().removeAll([me])
           && q.ownerA == (r.ownerA == me ? null : r.ownerA)
           && q.ownerB == (r.ownerB == me ? null : r.ownerB)
-          && (!('flip' in changed()) || (o != null && !('accept' in o) && newFlip() == null))
-          && !(o != null && !('side' in o) && ('reveal' in o || 'forfeit' in o) && flipWinner(o) == me);
+          && (drop ? newFlip() == null : !('flip' in changed()))
+          && !(o != null && !('side' in o) && ('reveal' in o || 'forfeit' in o) && flipWinner(o) == me)
+          && !(awaitingReveal(o) && o.acceptedBy == me);
       }
       // Sides picked by hand: the two captains take one seat each, while no coin flip is pending.
       function pickOk() {
@@ -250,7 +254,7 @@ service cloud.firestore {
         && request.resource.data.confirm == null
         && request.resource.data.get('reveals', []).size() == 0
         && request.resource.data.get('flip', null) == null
-        && request.resource.data.get('captains', []).size() == 0
+        && request.resource.data.get('captains', null) == []
         && request.resource.data.preset is string
         && request.resource.data.preset.size() < 100000
         && request.resource.data.turnTeams.size() <= 5000

@@ -245,6 +245,7 @@ describe('captains in draft documents', () => {
 
   it('leaves an older draft without a captain list, so saving it adds no field the rules would refuse', () => {
     const s = lobbyState();
+    delete s.captains;
     s.teams.A.owner = 'ua';
     s.teams.B.owner = 'ub';
 
@@ -260,6 +261,6 @@ describe('captains in draft documents', () => {
 
     const loaded = draftFromDoc(doc);
 
-    expect(loaded.ok && loaded.value.captains).toBeUndefined();
+    expect(loaded.ok && loaded.value.captains).toEqual([]);
   });
 });

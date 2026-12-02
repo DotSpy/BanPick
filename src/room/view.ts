@@ -8,8 +8,8 @@ import { lobbySummary, stepLines } from '../preset-info';
 import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, shownList, sideSections, visibleHistory } from '../rules';
 import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
-import { captainsOf, nameOf as captainName } from '../captains';
-import { flipPending, flipWinner } from '../flip';
+import { captainsOf, heldByFlip, nameOf as captainName } from '../captains';
+import { flipPending } from '../flip';
 
 /** What the view needs from a room; `Room` satisfies it. */
 export interface RoomPort {
@@ -102,10 +102,7 @@ function confirmStatus(s: DraftState, viewer: Team) {
   return h('ul', { className: 'confirm-status', ariaLabel: 'Confirmations' }, one('A'), one('B'));
 }
 
-/** The coin flip winner stays until they have chosen a side, so the lobby waits for them rather than losing the choice. */
-const mustChoose = (s: DraftState, uid: string) => !!s.flip && !s.flip.side && flipWinner(s.flip) === uid;
-
-const leaveButton = (s: DraftState, room: RoomPort) => (mustChoose(s, room.uid) ? [] : [btn('Leave', () => void room.leave(), { className: 'secondary' })]);
+const leaveButton = (s: DraftState, room: RoomPort) => (heldByFlip(s, room.uid) ? [] : [btn('Leave', () => void room.leave(), { className: 'secondary' })]);
 
 /** A captain who joined before sides are settled: their name, plus Leave for themselves. */
 function captainCard(s: DraftState, uid: string, room: RoomPort) {

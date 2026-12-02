@@ -28,6 +28,11 @@ const seed = (path: string, data: object) =>
 const inDays = (days: number) => Timestamp.fromMillis(Date.now() + days * 24 * 60 * 60 * 1000);
 const baseDraft = () => ({ ...draftToDoc(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0), 0), expireAt: Timestamp.fromMillis(Date.now() + DRAFT_TTL_MS) });
 const lobbyDraft = (seats: { ownerA?: string | null; ownerB?: string | null } = {}) => ({ ...baseDraft(), ...seats });
+/** A lobby stored before captains existed: no captain list, so the old seat claim and release still apply. */
+const legacyLobby = (seats: { ownerA?: string | null; ownerB?: string | null } = {}) => {
+  const { captains: _, ...doc } = lobbyDraft(seats) as ReturnType<typeof lobbyDraft> & { captains?: string[] };
+  return doc;
+};
 const draftingDraft = (over: object = {}) => ({
   ...baseDraft(),
   ownerA: 'ua',
@@ -155,6 +160,13 @@ describe('rules: drafts, access', () => {
     await assertSucceeds(getDoc(draftRef(as('u2'))));
   });
 
+  it('refuses creating a draft without an empty captain list', async () => {
+    const { captains: _, ...noList } = lobbyDraft() as { captains?: string[] };
+
+    await assertFails(setDoc(draftRef(as('u1')), noList));
+    await assertFails(setDoc(draftRef(as('u1')), { ...lobbyDraft(), captains: ['u1'] }));
+  });
+
   it('refuses creating a draft when signed out', async () => {
     await assertFails(setDoc(draftRef(anon()), lobbyDraft()));
   });
@@ -168,31 +180,31 @@ describe('rules: drafts, access', () => {
 
 describe('rules: drafts, seats in the lobby', () => {
   it('lets a user claim an empty seat', async () => {
-    await seed('drafts/r', lobbyDraft());
+    await seed('drafts/r', legacyLobby());
 
     await assertSucceeds(updateDoc(draftRef(as('u1')), { ownerA: 'u1', state: 's', updatedAt: 1 }));
   });
 
   it('refuses claiming a seat in the name of another uid', async () => {
-    await seed('drafts/r', lobbyDraft());
+    await seed('drafts/r', legacyLobby());
 
     await assertFails(updateDoc(draftRef(as('u1')), { ownerA: 'u2', state: 's', updatedAt: 1 }));
   });
 
   it('refuses taking a seat that is already held', async () => {
-    await seed('drafts/r', lobbyDraft({ ownerA: 'ua' }));
+    await seed('drafts/r', legacyLobby({ ownerA: 'ua' }));
 
     await assertFails(updateDoc(draftRef(as('u2')), { ownerA: 'u2', state: 's', updatedAt: 1 }));
   });
 
   it('refuses a claim that also changes the phase', async () => {
-    await seed('drafts/r', lobbyDraft());
+    await seed('drafts/r', legacyLobby());
 
     await assertFails(updateDoc(draftRef(as('u1')), { ownerA: 'u1', phase: 'drafting', state: 's', updatedAt: 1 }));
   });
 
   it('refuses claiming both seats in one write', async () => {
-    await seed('drafts/r', lobbyDraft());
+    await seed('drafts/r', legacyLobby());
 
     await assertFails(updateDoc(draftRef(as('u1')), { ownerA: 'u1', ownerB: 'u1', state: 's', updatedAt: 1 }));
   });
@@ -204,13 +216,13 @@ describe('rules: drafts, seats in the lobby', () => {
   });
 
   it('lets a seat owner release their own seat in the lobby', async () => {
-    await seed('drafts/r', lobbyDraft({ ownerA: 'ua' }));
+    await seed('drafts/r', legacyLobby({ ownerA: 'ua' }));
 
     await assertSucceeds(updateDoc(draftRef(as('ua')), { ownerA: null, state: 's', updatedAt: 1 }));
   });
 
   it("refuses releasing someone else's seat", async () => {
-    await seed('drafts/r', lobbyDraft({ ownerA: 'ua' }));
+    await seed('drafts/r', legacyLobby({ ownerA: 'ua' }));
 
     await assertFails(updateDoc(draftRef(as('u2')), { ownerA: null, state: 's', updatedAt: 1 }));
   });
@@ -635,8 +647,14 @@ describe('rules: drafts, captains', () => {
     await assertFails(writeAs('ux', { ownerA: 'ux' }));
   });
 
-  it('still lets an older draft without captains claim seats', async () => {
+  it('refuses the old seat claim on a new draft, so visitors join by name', async () => {
     await seed('drafts/r', lobbyDraft());
+
+    await assertFails(writeAs('ua', { ownerA: 'ua' }));
+  });
+
+  it('still lets an older draft without captains claim seats', async () => {
+    await seed('drafts/r', legacyLobby());
 
     await assertSucceeds(writeAs('ua', { ownerA: 'ua' }));
   });
@@ -817,6 +835,27 @@ describe('rules: drafts, coin flip', () => {
     await assertSucceeds(writeAs('ub', { captains: ['ua'] }));
     await seed('drafts/r', withFlip(revealed()));
     await assertFails(writeAs('ub', { captains: ['ua'], flip: deleteField() }));
+  });
+
+  it('refuses a leave that keeps an unaccepted flip for a newcomer to accept', async () => {
+    await seed('drafts/r', withFlip(proposed));
+
+    await assertFails(writeAs('ua', { captains: ['ub'] }));
+  });
+
+  it('refuses the accepter leaving while the coin is awaited', async () => {
+    await seed('drafts/r', withFlip(accepted(1000)));
+
+    await assertFails(writeAs('ub', { captains: ['ua'] }));
+  });
+
+  it('clears a settled flip when the last seated captain leaves, and only then', async () => {
+    const settled = { ...revealed(), side: 'A' };
+    await seed('drafts/r', withFlip(settled, { ownerA: 'ua', ownerB: 'ub' }));
+    await assertFails(writeAs('ub', { captains: ['ua'], ownerB: null, flip: deleteField() }));
+    await seed('drafts/r', withFlip(settled, { captains: ['ua'], ownerA: 'ua' }));
+
+    await assertSucceeds(writeAs('ua', { captains: [], ownerA: null, flip: deleteField() }));
   });
 
   it('refuses the winner leaving before choosing a side', async () => {

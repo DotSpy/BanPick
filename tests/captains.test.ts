@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { captainsOf, joinCaptain, leaveCaptain, pickSide, sidesSettled } from '../src/captains';
-import type { DraftState } from '../src/draft';
+import { createState, type DraftState } from '../src/draft';
 import { acceptFlip, chooseSide, flipCommit, flipWinner, proposeFlip, revealFlip } from '../src/flip';
 import { lobby, makePreset, step } from './fixtures';
 
@@ -103,8 +103,33 @@ describe('captains', () => {
     expect(owners(s)).toEqual([winner, null]);
   });
 
+  it('starts a new draft with an empty captain list, so it is not taken for an older one', () => {
+    expect(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0).captains).toEqual([]);
+  });
+
+  it('keeps the accepter until the coin is revealed or forfeited', async () => {
+    const s = twoCaptains();
+    proposeFlip(s, 'ua', await flipCommit('0', SALT));
+    acceptFlip(s, 'ub', '0', 5);
+
+    expect([leaveCaptain(s, 'ub'), captainsOf(s)]).toEqual([expect.stringMatching(/coin flip/), ['ua', 'ub']]);
+  });
+
+  it('clears a settled flip once both seated captains have left, so new captains can settle sides', async () => {
+    const s = twoCaptains();
+    const winner = await flipped(s);
+    chooseSide(s, winner, 'A');
+
+    leaveCaptain(s, 'ua');
+    const kept = !!s.flip;
+    leaveCaptain(s, 'ub');
+
+    expect([kept, s.flip ?? null]).toEqual([true, null]);
+  });
+
   it('treats the seated owners of an older draft as its captains', () => {
     const s = fresh();
+    delete s.captains;
     s.teams.A.owner = 'ua';
     s.teams.B.owner = 'ub';
 

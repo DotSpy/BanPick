@@ -1,5 +1,5 @@
 import type { DraftState } from './draft';
-import { flipPending, flipWinner } from './flip';
+import { awaitingReveal, flipPending, flipWinner } from './flip';
 import type { Team } from './model';
 import { cleanName, freeSeat } from './room/claim';
 import { otherTeam } from './rules';
@@ -37,18 +37,29 @@ export function joinCaptain(s: DraftState, uid: string, name: string): string | 
   return null;
 }
 
+/** Why `uid` must stay for the coin flip, or null: the winner until they choose, the accepter until the coin arrives. */
+export function heldByFlip(s: DraftState, uid: string): string | null {
+  const f = s.flip;
+  if (!f || f.side) return null;
+  if (flipWinner(f) === uid) return 'Choose a side first: you won the coin flip.';
+  if (awaitingReveal(f) && f.acceptedBy === uid) return 'Wait for the coin flip result.';
+  return null;
+}
+
 export function leaveCaptain(s: DraftState, uid: string): string | null {
   if (s.phase !== 'lobby') return 'The draft has started, so you cannot leave.';
   const captains = captainsOf(s);
   if (!captains.includes(uid)) return 'You are not a captain.';
-  const f = s.flip;
-  if (f && !f.side && flipWinner(f) === uid) return 'Choose a side first: you won the coin flip.';
+  const held = heldByFlip(s, uid);
+  if (held) return held;
   s.captains = captains.filter((c) => c !== uid);
   const { [uid]: _, ...rest } = s.captainNames ?? {};
   s.captainNames = rest;
   const mine = (['A', 'B'] as Team[]).find((t) => s.teams[t].owner === uid);
   if (mine) freeSeat(s, mine);
-  else if (f && !f.accept) s.flip = null;
+  const f = s.flip;
+  // A settled flip goes with the last seated captain, or new captains could never settle sides
+  if (f && (!f.accept || (f.side && !s.teams.A.owner && !s.teams.B.owner))) s.flip = null;
   return null;
 }
 

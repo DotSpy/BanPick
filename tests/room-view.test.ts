@@ -625,6 +625,15 @@ describe('sides panel', () => {
     expect([buttons(loseRoot).includes('Play as Team A'), loseRoot.textContent]).toEqual([false, expect.stringContaining(`Waiting for ${aWon ? 'Alice' : 'Bob'} to choose a side`)]);
   });
 
+  it('keeps the accepter from leaving while the coin is awaited', async () => {
+    const { a, b } = await setup();
+    await a.proposeFlip();
+    a.dispose();
+    await b.acceptFlip();
+
+    expect(buttons(mount(b))).not.toContain('Leave');
+  });
+
   it('shows a decided flip without spinning to someone who arrives later', async () => {
     const { a, b, room } = await setup();
     await a.proposeFlip();
