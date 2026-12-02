@@ -149,31 +149,35 @@ test('cancel and decline return to the normal lobby', async ({ page, player }) =
   }
 });
 
-test('a flip after a hand pick overrides it and clears Ready', async ({ page, player }) => {
-  const { alice, bob } = await lobby(page, player);
-  await pickSide(alice, 'A');
-  // Both Ready would start the draft, so only Alice readies before the flip
-  await ready(alice);
-  await expect(seat(bob, 'A')).toContainText('Alice · ready');
+// Both Ready would start the draft, so one captain readies and the other proposes, in each direction
+for (const readier of ['Alice', 'Bob'] as const) {
+  test(`a flip after a hand pick overrides it and clears Ready (${readier} ready)`, async ({ page, player }) => {
+    const { alice, bob } = await lobby(page, player);
+    const [readyPage, proposer] = readier === 'Alice' ? [alice, bob] : [bob, alice];
+    const accepter = proposer === alice ? bob : alice;
+    await pickSide(alice, 'A');
+    await ready(readyPage);
+    await expect(seat(proposer, readier === 'Alice' ? 'A' : 'B')).toContainText(`${readier} · ready`);
 
-  await button(bob, /Ask for a coin flip/).click();
-  for (const p of [alice, bob]) {
-    await expect(readyCount(p)).toHaveText('Waiting for captains · 0/2 ready');
-    await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Alice');
-    await expect(seat(p, 'B').locator('.seat-status')).toHaveText('Bob');
-  }
-  await button(alice, 'Accept').click();
-  await expect(flipResult(bob)).toHaveText(/won the flip$/);
-  const winnerName = (await flipResult(bob).textContent())!.match(/🪙 (\w+) won/)![1];
-  // Each winner takes the side the hand pick did not give them
-  if (winnerName === 'Alice') await button(alice, 'Play as Team B').click();
-  else await button(bob, 'Play as Team A').click();
+    await button(proposer, /Ask for a coin flip/).click();
+    for (const p of [alice, bob]) {
+      await expect(readyCount(p)).toHaveText('Waiting for captains · 0/2 ready');
+      await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Alice');
+      await expect(seat(p, 'B').locator('.seat-status')).toHaveText('Bob');
+    }
+    await button(accepter, 'Accept').click();
+    await expect(flipResult(bob)).toHaveText(/won the flip$/);
+    const winnerName = (await flipResult(bob).textContent())!.match(/🪙 (\w+) won/)![1];
+    // Each winner takes the side the hand pick did not give them
+    if (winnerName === 'Alice') await button(alice, 'Play as Team B').click();
+    else await button(bob, 'Play as Team A').click();
 
-  for (const p of [alice, bob]) {
-    await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Bob');
-    await expect(seat(p, 'B').locator('.seat-status')).toHaveText('Alice');
-  }
-});
+    for (const p of [alice, bob]) {
+      await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Bob');
+      await expect(seat(p, 'B').locator('.seat-status')).toHaveText('Alice');
+    }
+  });
+}
 
 test('one flip per lobby', async ({ page, player }) => {
   const { alice, bob } = await lobby(page, player);
