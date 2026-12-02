@@ -7,7 +7,7 @@ import type { Preset, Team, Turn } from '../model';
 import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
-import { decideClaim, freeSeat, renameSeat } from './claim';
+import { captainsOf, joinCaptain, leaveCaptain, pickSide, renameCaptain } from '../captains';
 import { acceptFlip, awaitingReveal, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit, type Flip } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
@@ -93,11 +93,10 @@ export class Room {
     return () => this.listeners.delete(fn);
   }
 
-  /** Creates the draft if needed, optionally claims a seat, then follows the stored state. */
-  async open(want: Team | null, name = '') {
+  /** Creates the draft if needed, then follows the stored state. */
+  async open() {
     const { store, roomId, preset, now } = this.d;
     await store.create(roomId, draftToDoc(createState(roomId, preset, { A: 'Team A', B: 'Team B' }, now()), now()));
-    if (want) this.notice = await this.mutate((s) => decideClaim(s, this.d.uid, want, name).refusal);
     this.follow();
     this.emit();
   }
@@ -108,8 +107,19 @@ export class Room {
     this.listeners.clear();
   }
 
-  claim(team: Team, name = '') {
-    return this.mutateAndEmit((s) => decideClaim(s, this.d.uid, team, name).refusal);
+  /** True while this browser is one of the lobby's captains, seated or not. */
+  get isCaptain() {
+    return !!this.state && captainsOf(this.state).includes(this.d.uid);
+  }
+
+  joinCaptain(name: string) {
+    return this.mutateAndEmit((s) => joinCaptain(s, this.d.uid, name));
+  }
+  leave() {
+    return this.mutateAndEmit((s) => leaveCaptain(s, this.d.uid));
+  }
+  pickSide(side: Team) {
+    return this.mutateAndEmit((s) => pickSide(s, this.d.uid, side));
   }
   async act(itemId: string) {
     const record = await this.recorder(itemId, false);
@@ -214,24 +224,24 @@ export class Room {
     return this.seated((s, team, now) => confirmNext(s, team, now));
   }
   setName(name: string) {
-    return this.seated((s, team) => renameSeat(s, team, name));
+    return this.mutateAndEmit((s) => renameCaptain(s, this.d.uid, name));
   }
   async proposeFlip() {
     const bit = randomBit();
     const salt = newSalt();
     const commit = await flipCommit(bit, salt);
     this.secrets.setItem(this.flipKey, JSON.stringify({ bit, salt, commit } satisfies FlipSecret));
-    return this.seated((s, team) => proposeFlip(s, team, commit));
+    return this.mutateAndEmit((s) => proposeFlip(s, this.d.uid, commit));
   }
   cancelFlip() {
-    return this.seated((s) => cancelFlip(s));
+    return this.mutateAndEmit((s) => (captainsOf(s).includes(this.d.uid) ? cancelFlip(s) : 'You are not a captain.'));
   }
   acceptFlip() {
     const bit = randomBit();
-    return this.seated((s, team, now) => acceptFlip(s, team, bit, now));
+    return this.mutateAndEmit((s, now) => acceptFlip(s, this.d.uid, bit, now));
   }
   chooseSide(side: Team) {
-    return this.seated((s, team) => chooseSide(s, team, side));
+    return this.mutateAndEmit((s) => chooseSide(s, this.d.uid, side));
   }
 
   private get flipKey() {
@@ -239,26 +249,19 @@ export class Room {
   }
 
   /** The proposer's browser discloses its hidden bit as soon as the other captain has accepted. */
-  private async publishFlipReveal(s: DraftState, role: Role) {
+  private async publishFlipReveal(s: DraftState) {
     const f = s.flip;
-    if (this.revealingFlip || role === 'spec' || !awaitingReveal(f) || f.by !== role) return;
+    const uid = this.d.uid;
+    if (this.revealingFlip || !awaitingReveal(f) || f.by !== uid) return;
     const secret = this.readSecret<FlipSecret>(this.flipKey);
     // A secret left over from another flip in this room would only be refused
     if (!secret || secret.commit !== f.commit) return;
     this.revealingFlip = true;
     try {
-      await this.asSeat(role, (st) => revealFlip(st, role, secret.bit, secret.salt, secret.commit));
+      await this.mutate((st) => revealFlip(st, uid, secret.bit, secret.salt, secret.commit));
     } finally {
       this.revealingFlip = false;
     }
-  }
-
-  release() {
-    return this.seated((s, team) => {
-      if (s.phase !== 'lobby') return 'The draft has started, so the seat cannot be released.';
-      freeSeat(s, team);
-      return null;
-    });
   }
 
   /**
@@ -303,25 +306,20 @@ export class Room {
 
   /**
    * The proposer's browser retries a reveal that failed to save; the accepting captain's browser claims the flip once the
-   * reveal is overdue. The forfeit is a background write retried every tick, so a refusal (the server clock may lag) stays quiet.
+   * reveal is overdue. Both are background writes retried every tick, so a refusal (the server clock may lag) stays quiet.
    */
   private async tickFlip(s: DraftState) {
     const f = s.flip;
-    const role = this.role;
-    if (this.ticking || role === 'spec' || !awaitingReveal(f)) return;
-    if (role === f.by) return this.publishFlipReveal(s, role);
-    if (this.d.now() < f.acceptedAt + FLIP_REVEAL_MS) return;
+    const uid = this.d.uid;
+    if (this.ticking || !awaitingReveal(f)) return;
+    if (f.by === uid) return this.publishFlipReveal(s);
+    if (f.acceptedBy !== uid || this.d.now() < f.acceptedAt + FLIP_REVEAL_MS) return;
     this.ticking = true;
     try {
-      await this.asSeat(role, (st, now) => forfeitFlip(st, role, now));
+      await this.mutate((st, now) => forfeitFlip(st, uid, now));
     } finally {
       this.ticking = false;
     }
-  }
-
-  /** Like `seated`, for background writes: acts for `role` only while this browser still holds it, and shows no notice. */
-  private asSeat(role: Team, change: (s: DraftState, now: number) => string | null) {
-    return this.mutate((s, now) => (s.teams[role].owner === this.d.uid ? change(s, now) : 'You do not hold that seat'));
   }
 
   private seated(change: (s: DraftState, team: Team, now: number) => string | null) {
@@ -381,7 +379,7 @@ export class Room {
       this.state = this.withSecrets(loaded.value, this.role);
       this.integrity = null;
       this.publishReveals(loaded.value, this.role);
-      void this.publishFlipReveal(loaded.value, this.role);
+      void this.publishFlipReveal(loaded.value);
     } else {
       this.integrity = loaded ? loaded.error : 'Draft not found';
     }

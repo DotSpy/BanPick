@@ -22,8 +22,11 @@ export interface RoomPort {
   act(itemId: string): Promise<void>;
   random(): Promise<void>;
   select(itemId: string | null): Promise<void>;
-  claim(team: Team, name?: string): Promise<void>;
-  release(): Promise<void>;
+  /** True while this browser is one of the lobby's captains, seated or not. */
+  readonly isCaptain: boolean;
+  joinCaptain(name: string): Promise<void>;
+  leave(): Promise<void>;
+  pickSide(side: Team): Promise<void>;
   setReady(ready: boolean): Promise<void>;
   confirmNext(): Promise<void>;
   setName(name: string): Promise<void>;
@@ -103,8 +106,8 @@ function seatCard(s: DraftState, t: Team, room: RoomPort, choosing: boolean, nam
   const mine = room.role === t;
   const kind = seat.ready ? 'ready' : seat.owner ? 'joined' : 'open';
   const actions: Node[] = [];
-  if (choosing && !seat.owner) actions.push(btn('Take seat', () => void room.claim(t, name()), { className: `take team-${t}` }));
-  if (mine) actions.push(btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), btn('Leave seat', () => void room.release(), { className: 'secondary' }));
+  if (choosing && !seat.owner) actions.push(btn('Take seat', () => void room.joinCaptain(name()), { className: `take team-${t}` }));
+  if (mine) actions.push(btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), btn('Leave seat', () => void room.leave(), { className: 'secondary' }));
   return h('div', { className: `seat seat-card team-${t} ${kind}` },
     h('h3', { textContent: `Team ${t}` }),
     h('p', { className: 'seat-status', title: seat.owner ? seat.name : 'open', textContent: `${seat.owner ? seat.name : 'open'}${seat.ready ? ' \u00b7 ready' : ''}` }),

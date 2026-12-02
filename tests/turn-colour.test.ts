@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, step } from './fixtures';
+import { makePreset, step, seatRooms } from './fixtures';
 
 const items = ['x', 'y', 'z'].map((id) => ({ id, name: id }));
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -14,8 +14,7 @@ const mountAs = async (action: 'ban' | 'pick', team: 'A' | 'B') => {
   const preset = makePreset([step('A', action, 'maps')], { pools: { maps: { items } } });
   const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
   const [a, b] = [room('ua'), room('ub')];
-  await a.open('A');
-  await b.open('B');
+  await seatRooms(a, b);
   await a.setReady(true);
   await b.setReady(true);
   const root = document.createElement('div');

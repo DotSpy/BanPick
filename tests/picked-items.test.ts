@@ -4,7 +4,7 @@ import type { Pool, Step } from '../src/model';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, step } from './fixtures';
+import { makePreset, step, seatRooms } from './fixtures';
 
 const items = ['x', 'y', 'z'].map((id) => ({ id, name: id }));
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -15,8 +15,7 @@ const afterPick = async (steps: Step[] = [step('A', 'pick', 'maps'), step('B', '
   const preset = makePreset(steps, { pools: { maps: { items }, ...(divisions ? { divisions } : {}) } });
   const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
   const [a, b] = [room('ua'), room('ub')];
-  await a.open('A');
-  await b.open('B');
+  await seatRooms(a, b);
   await a.setReady(true);
   await b.setReady(true);
   await a.act('y');
@@ -28,7 +27,7 @@ const afterPick = async (steps: Step[] = [step('A', 'pick', 'maps'), step('B', '
   };
   const spectator = async () => {
     const s = room('us');
-    await s.open(null);
+    await s.open();
     return mount(s);
   };
   return { a, b, mount, spectator };

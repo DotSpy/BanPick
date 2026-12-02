@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { backoffDelay, isTransient, withRetry } from '../src/room/backoff';
-import { renameSeat } from '../src/room/claim';
+import { joinCaptain, renameCaptain } from '../src/captains';
 import { Room, saveFailure, type DraftStore } from '../src/room/room';
 import { memoryDraftStore } from './memory-store';
 import { lobby, makePreset, step } from './fixtures';
@@ -56,23 +56,30 @@ describe('backoff policy', () => {
   });
 });
 
-describe('renaming a seat', () => {
-  it('sets the trimmed captain name', () => {
+describe('renaming a captain', () => {
+  const seatedAs = (uid: string) => {
     const s = lobby(preset());
+    joinCaptain(s, uid, 'Someone');
+    s.teams.A.owner = uid;
+    return s;
+  };
 
-    const refusal = renameSeat(s, 'A', '  Ada  ');
+  it('sets the trimmed name on the captain and their seat', () => {
+    const s = seatedAs('ua');
 
-    expect([refusal, s.teams.A.name, s.teams.A.captain]).toEqual([null, 'Ada', 'Ada']);
+    const refusal = renameCaptain(s, 'ua', '  Ada  ');
+
+    expect([refusal, s.captainNames?.ua, s.teams.A.name, s.teams.A.captain]).toEqual([null, 'Ada', 'Ada', 'Ada']);
   });
 
   it('refuses a blank name', () => {
-    expect(renameSeat(lobby(preset()), 'A', '   ')).toBe('Enter a name.');
+    expect(renameCaptain(seatedAs('ua'), 'ua', '   ')).toBe('Enter a name.');
   });
 
   it('truncates a long name to 30 characters', () => {
-    const s = lobby(preset());
+    const s = seatedAs('ua');
 
-    renameSeat(s, 'A', 'x'.repeat(50));
+    renameCaptain(s, 'ua', 'x'.repeat(50));
 
     expect(s.teams.A.name).toHaveLength(30);
   });
@@ -106,7 +113,7 @@ describe('room resilience', () => {
   it('resubscribes after the subscription fails', async () => {
     const f = flaky();
     const room = roomOn(f.store);
-    await room.open(null);
+    await room.open();
 
     f.dropConnection();
     await flush();
@@ -117,7 +124,7 @@ describe('room resilience', () => {
   it('reports the lost connection while reconnecting', async () => {
     const f = flaky();
     const room = roomOn(f.store);
-    await room.open(null);
+    await room.open();
 
     f.dropConnection();
 
@@ -127,7 +134,7 @@ describe('room resilience', () => {
   it('clears the connection warning once the stream delivers again', async () => {
     const f = flaky();
     const room = roomOn(f.store);
-    await room.open(null);
+    await room.open();
 
     f.dropConnection();
     await flush();
@@ -138,7 +145,7 @@ describe('room resilience', () => {
   it('does not resubscribe after dispose', async () => {
     const f = flaky();
     const room = roomOn(f.store);
-    await room.open(null);
+    await room.open();
 
     f.dropConnection();
     room.dispose();
@@ -150,15 +157,16 @@ describe('room resilience', () => {
   it('retries a write that fails transiently', async () => {
     const f = flaky(2);
     const room = roomOn(f.store);
-    await room.open('A');
+    await room.open();
+    await room.joinCaptain('Ada');
 
-    expect(room.role).toBe('A');
+    expect(room.isCaptain).toBe(true);
   });
 
   it('tells the user when a write keeps failing', async () => {
     const f = flaky(10);
     const room = roomOn(f.store);
-    await room.open(null);
+    await room.open();
 
     await room.setName('Ada');
 

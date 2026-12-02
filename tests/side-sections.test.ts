@@ -4,7 +4,7 @@ import type { Step } from '../src/model';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, sideTagging, step } from './fixtures';
+import { makePreset, sideTagging, step, seatRooms } from './fixtures';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const sideBan = (team: 'A' | 'B', extra: Partial<Step> = {}) => step(team, 'ban', 'divisions', { restrict: 'tag', ...extra });
@@ -15,8 +15,7 @@ const sided = async (steps: Step[] = [step('A', 'choose', 'side'), sideBan('A'),
   const preset = makePreset(steps, { tagging: sideTagging() });
   const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
   const [a, b] = [room('ua'), room('ub')];
-  await a.open('A');
-  await b.open('B');
+  await seatRooms(a, b);
   await a.setReady(true);
   await b.setReady(true);
   await a.act('nato');

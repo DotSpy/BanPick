@@ -5,7 +5,7 @@ import { Room } from '../src/room/room';
 import { FEW_OPTIONS, mountRoom } from '../src/room/view';
 import type { Item } from '../src/model';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, step } from './fixtures';
+import { makePreset, step, seatRooms } from './fixtures';
 
 const mountWith = async (count: number, viewerTeam: 'A' | 'B' = 'A') => {
   const { store } = memoryDraftStore();
@@ -14,8 +14,7 @@ const mountWith = async (count: number, viewerTeam: 'A' | 'B' = 'A') => {
   const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
   const a = room('ua');
   const b = room('ub');
-  await a.open('A');
-  await b.open('B');
+  await seatRooms(a, b);
   await a.setReady(true);
   await b.setReady(true);
   const root = document.createElement('div');

@@ -36,7 +36,7 @@ async function openRoom(roomId: string, presetRef: string) {
   const preset = await resolvePreset(presetRef);
   if (typeof preset === 'string') return show(preset);
   const room = new Room({ store: firestoreDraftStore(db), roomId, preset, uid: await currentUid(), now: Date.now });
-  await room.open(null);
+  await room.open();
   document.title = `${preset.name} \u00b7 BanPick`;
   mountRoom(root, room);
 }

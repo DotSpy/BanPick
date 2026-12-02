@@ -1,3 +1,4 @@
+import type { Room } from '../src/room/room';
 import { createState, setReady, type DraftState } from '../src/draft';
 import type { Preset, Step } from '../src/model';
 
@@ -50,4 +51,13 @@ export function started(preset: Preset): DraftState {
   setReady(s, 'A', true, 0);
   setReady(s, 'B', true, 0);
   return s;
+}
+
+/** Opens both rooms; their captains join and settle sides by hand, so `a` plays Team A and `b` Team B. */
+export async function seatRooms(a: Room, b: Room, names: [string, string] = ['Team A', 'Team B']) {
+  await a.open();
+  await b.open();
+  await a.joinCaptain(names[0]);
+  await b.joinCaptain(names[1]);
+  await a.pickSide('A');
 }

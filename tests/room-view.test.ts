@@ -4,7 +4,7 @@ import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { parseRoute, presetHash, roomHash, roomLink } from '../src/route';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, sideTagging, step } from './fixtures';
+import { makePreset, sideTagging, step, seatRooms } from './fixtures';
 
 describe('route parsing', () => {
   it('parses a room link without a seat', () => {
@@ -39,8 +39,7 @@ describe('room view', () => {
     const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
     const a = room('ua');
     const b = room('ub');
-    await a.open('A');
-    await b.open('B');
+    await seatRooms(a, b);
     return { a, b };
   };
   const mount = (r: Room) => {
@@ -125,8 +124,14 @@ describe('room view', () => {
 describe('room view guidance', () => {
   const room = async (uid: string, want: 'A' | 'B' | null, preset = makePreset([step('A', 'pick', 'divisions', { blind: true }), step('B', 'ban', 'maps')])) => {
     const { store } = memoryDraftStore();
-    const r = new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
-    await r.open(want);
+    const mk = (u: string) => new Room({ store, roomId: 'r', preset, uid: u, now: () => 1000 });
+    const r = mk(uid);
+    if (!want) {
+      await r.open();
+      return r;
+    }
+    const other = mk(`${uid}-other`);
+    await (want === 'A' ? seatRooms(r, other) : seatRooms(other, r));
     return r;
   };
   const view = (r: Room, now?: () => number) => {
@@ -138,9 +143,8 @@ describe('room view guidance', () => {
     const { store } = memoryDraftStore();
     const mk = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
     const [a, b, spec] = [mk('ua'), mk('ub'), mk('us')];
-    await a.open('A');
-    await b.open('B');
-    await spec.open(null);
+    await seatRooms(a, b);
+    await spec.open();
     await a.setReady(true);
     await b.setReady(true);
     return { a, b, spec };
@@ -477,10 +481,11 @@ describe('lobby card', () => {
     const { store } = memoryDraftStore();
     const preset = makePreset([step('A', 'ban', 'maps', { timer: 60 }), step('B', 'pick', 'maps', { timer: 60 })]);
     const room = new Room({ store, roomId: 'r', preset, uid: 'ua', now: () => 1000 });
-    await room.open('A');
+    const other = new Room({ store, roomId: 'r', preset, uid: 'ub', now: () => 1000 });
+    await seatRooms(room, other);
     const root = document.createElement('div');
     mountRoom(root, room, () => 1000, link);
-    return { room, root };
+    return { room, other, root };
   };
 
   it('shows the room state with the ready count', async () => {
@@ -509,9 +514,7 @@ describe('lobby card', () => {
   });
 
   it('hides the share link once the draft has started', async () => {
-    const { room, root } = await lobby();
-    const other = new Room({ store: (room as unknown as { d: { store: never } }).d.store, roomId: 'r', preset: room.state!.preset, uid: 'ub', now: () => 1000 });
-    await other.open('B');
+    const { room, other, root } = await lobby();
     await room.setReady(true);
     await other.setReady(true);
 

@@ -1,28 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { flipWinner } from '../src/flip';
-import type { Team } from '../src/model';
-import { memoryStorage, Room } from '../src/room/room';
-import { otherTeam } from '../src/rules';
+import { memoryStorage, Room, type DraftStore } from '../src/room/room';
 import { memoryDraftStore } from './memory-store';
 import { makePreset, step } from './fixtures';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
+type Uid = 'ua' | 'ub';
 
+/** Two joined captains, Alice (ua) and Bob (ub), with no sides yet. `down` makes one browser's writes fail. */
 async function setup() {
   const { store } = memoryDraftStore();
   const preset = makePreset([step('A', 'ban', 'maps')]);
   const clock = { now: 1000 };
   const secrets = { ua: memoryStorage(), ub: memoryStorage() };
-  const open = async (uid: 'ua' | 'ub', seat: Team | null) => {
-    const room = new Room({ store, roomId: 'r', preset, uid, now: () => clock.now, secrets: secrets[uid] });
-    await room.open(seat, uid === 'ua' ? 'Alice' : 'Bob');
+  const down = { ua: false, ub: false };
+  const storeFor = (uid: Uid): DraftStore => ({
+    ...store,
+    transact: (id, change) => (down[uid] ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)),
+  });
+  const open = async (uid: Uid) => {
+    const room = new Room({ store: storeFor(uid), roomId: 'r', preset, uid, now: () => clock.now, secrets: secrets[uid], sleep: async () => {} });
+    await room.open();
     return room;
   };
-  return { open, clock, a: await open('ua', 'A'), b: await open('ub', 'B') };
+  const a = await open('ua');
+  const b = await open('ub');
+  await a.joinCaptain('Alice');
+  await b.joinCaptain('Bob');
+  return { open, clock, down, a, b };
 }
 
 describe('coin flip in a room', () => {
-  it('reveals automatically and lets the winner take the other side', async () => {
+  it('reveals automatically and seats the winner on the side they choose', async () => {
     const { a, b } = await setup();
 
     await a.proposeFlip();
@@ -31,16 +40,13 @@ describe('coin flip in a room', () => {
 
     const flip = a.state!.flip!;
     expect(flip.reveal).toBeDefined();
-    const winner = flipWinner(flip)!;
-    const [winRoom, loseRoom] = winner === 'A' ? [a, b] : [b, a];
-    const loser = otherTeam(winner);
+    const [winRoom, loseRoom] = flipWinner(flip) === 'ua' ? [a, b] : [b, a];
 
-    await winRoom.chooseSide(loser);
+    await winRoom.chooseSide('B');
     await settle();
 
-    expect(winRoom.role).toBe(loser);
-    expect(loseRoom.role).toBe(winner);
-    expect(winRoom.state!.teams[loser].name).toBe(winRoom === a ? 'Alice' : 'Bob');
+    expect([winRoom.role, loseRoom.role]).toEqual(['B', 'A']);
+    expect(winRoom.state!.teams.B.name).toBe(winRoom === a ? 'Alice' : 'Bob');
   });
 
   it('reveals after the proposer reloads the page', async () => {
@@ -51,7 +57,7 @@ describe('coin flip in a room', () => {
     await settle();
     expect(b.state!.flip!.reveal).toBeUndefined();
 
-    await open('ua', null);
+    await open('ua');
     await settle();
 
     expect(b.state!.flip!.reveal).toBeDefined();
@@ -69,7 +75,7 @@ describe('coin flip in a room', () => {
 
     clock.now += 1_000;
     await b.tick();
-    expect(flipWinner(b.state!.flip!)).toBe('B');
+    expect(flipWinner(b.state!.flip!)).toBe('ub');
   });
 
   it('lets the other captain decline', async () => {
@@ -83,23 +89,8 @@ describe('coin flip in a room', () => {
 });
 
 describe('coin flip background writes', () => {
-  /** A store whose writes from one room can be made to fail, like a dropped connection or a refused write. */
-  async function flaky() {
-    const { store } = memoryDraftStore();
-    const preset = makePreset([step('A', 'ban', 'maps')]);
-    const clock = { now: 1000 };
-    const down = { ua: false, ub: false };
-    const open = async (uid: 'ua' | 'ub', seat: Team) => {
-      const own = { ...store, transact: (id: string, change: Parameters<typeof store.transact>[1]) => (down[uid] ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)) };
-      const room = new Room({ store: own, roomId: 'r', preset, uid, now: () => clock.now, secrets: memoryStorage(), sleep: async () => {} });
-      await room.open(seat);
-      return room;
-    };
-    return { open, clock, down, a: await open('ua', 'A'), b: await open('ub', 'B') };
-  }
-
   it('retries a failed reveal on the next tick', async () => {
-    const { a, b, down } = await flaky();
+    const { a, b, down } = await setup();
     await a.proposeFlip();
     down.ua = true;
     await b.acceptFlip();
@@ -114,7 +105,7 @@ describe('coin flip background writes', () => {
   });
 
   it('keeps quiet when an early forfeit is refused', async () => {
-    const { a, b, clock, down } = await flaky();
+    const { a, b, clock, down } = await setup();
     await a.proposeFlip();
     a.dispose();
     await b.acceptFlip();

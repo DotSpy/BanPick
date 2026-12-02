@@ -117,34 +117,52 @@ describe('firestoreDraftStore against the emulator', () => {
 });
 
 describe('Room over Firestore', () => {
-  it('lets two captains claim seats and rejects a third claimant', async () => {
-    const open = async (uid: string, seat: 'A' | 'B') => {
-      const room = new Room({ store: firestoreDraftStore(dbFor(uid)), roomId: 'r', preset, uid, now: () => 1 });
-      await room.open(seat);
-      return room;
-    };
+  const openAs = async (uid: string, p = preset) => {
+    const room = new Room({ store: firestoreDraftStore(dbFor(uid)), roomId: 'r', preset: p, uid, now: () => Date.now() });
+    await room.open();
+    return room;
+  };
+  const captains = async (p = preset) => {
+    const a = await openAs('ua', p);
+    const b = await openAs('ub', p);
+    await a.joinCaptain('Alice');
+    await b.joinCaptain('Bob');
+    return { a, b };
+  };
 
-    const a = await open('ua', 'A');
-    const b = await open('ub', 'B');
-    const c = await open('uc', 'A');
+  it('lets two captains join and settle sides, and keeps a third visitor watching', async () => {
+    const { a, b } = await captains();
+    const c = await openAs('uc');
 
-    expect(a.role).toBe('A');
-    expect(b.role).toBe('B');
-    expect(c.role).toBe('spec');
-    expect(c.notice).not.toBeNull();
+    await c.joinCaptain('Cy');
+    await a.pickSide('A');
+    await waitFor(() => b.role === 'B');
+
+    expect([a.role, c.isCaptain, c.notice]).toEqual(['A', false, expect.stringMatching(/Two captains/)]);
     [a, b, c].forEach((r) => r.dispose());
+  });
+
+  it('runs a coin flip through the rules and seats the winner on the chosen side', async () => {
+    const { a, b } = await captains();
+
+    await a.proposeFlip();
+    await waitFor(() => !!b.state?.flip);
+    await b.acceptFlip();
+    await waitFor(() => !!b.state?.flip?.reveal);
+    const [winner, loser] = b.state!.flip!.reveal!.bit === b.state!.flip!.accept ? [a, b] : [b, a];
+    await waitFor(() => !!winner.state?.flip?.reveal);
+    await winner.chooseSide('B');
+    await waitFor(() => loser.role === 'A');
+
+    expect([winner.role, winner.notice, loser.notice]).toEqual(['B', null, null]);
+    [a, b].forEach((r) => r.dispose());
   });
 
   it('keeps a blind pick secret in the stored draft until the picker reveals it at the end', async () => {
     const blind = makePreset([step('A', 'pick', 'divisions', { blind: true, reveal: 'end' }), step('B', 'pick', 'divisions')]);
-    const open = async (uid: string, seat: 'A' | 'B') => {
-      const room = new Room({ store: firestoreDraftStore(dbFor(uid)), roomId: 'r', preset: blind, uid, now: () => 1 });
-      await room.open(seat);
-      return room;
-    };
     const stored = async () => (await getDoc(doc(dbFor('ua'), 'drafts/r'))).data() as DraftDoc;
-    const a = await open('ua', 'A');
-    const b = await open('ub', 'B');
+    const { a, b } = await captains(blind);
+    await a.pickSide('A');
     await a.setReady(true);
     await b.setReady(true);
 

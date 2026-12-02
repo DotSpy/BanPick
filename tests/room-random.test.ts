@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
-import { makePreset, step } from './fixtures';
+import { makePreset, step, seatRooms } from './fixtures';
 
 const setup = async (random: boolean) => {
   const { store } = memoryDraftStore();
@@ -11,8 +11,7 @@ const setup = async (random: boolean) => {
   const room = (uid: string) => new Room({ store, roomId: 'r', preset, uid, now: () => 1000 });
   const a = room('ua');
   const b = room('ub');
-  await a.open('A');
-  await b.open('B');
+  await seatRooms(a, b);
   await a.setReady(true);
   await b.setReady(true);
   return { a, b };

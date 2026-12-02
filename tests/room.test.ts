@@ -3,80 +3,19 @@ import { currentTurn, type DraftState } from '../src/draft';
 import type { Team } from '../src/model';
 import { draftResults } from '../src/results';
 import { visibleHistory } from '../src/rules';
-import { decideClaim, freeSeat } from '../src/room/claim';
+import { freeSeat } from '../src/room/claim';
 import { Room } from '../src/room/room';
 import { memoryDraftStore } from './memory-store';
-import { lobby, makePreset, step } from './fixtures';
+import { lobby, makePreset, step, seatRooms } from './fixtures';
 
-describe('seat claiming', () => {
-  const fresh = () => lobby(makePreset([step('A', 'ban', 'maps')]));
-  const empty = () => {
-    const s = fresh();
-    s.teams.A.connected = s.teams.B.connected = false;
-    return s;
-  };
-
-  it('gives a free seat to the first claimant', () => {
-    const s = empty();
-
-    const d = decideClaim(s, 'u1', 'A', '');
-
-    expect(d).toEqual({ changed: true, refusal: null });
-    expect(s.teams.A.owner).toBe('u1');
-  });
-
-  it('refuses a seat that is already taken', () => {
-    const s = empty();
-    decideClaim(s, 'u1', 'A', '');
-
-    expect(decideClaim(s, 'u2', 'A', '').refusal).toMatch(/already taken/);
-  });
-
-  it('treats re-claiming your own seat as a reconnect', () => {
-    const s = empty();
-    decideClaim(s, 'u1', 'A', '');
-
-    expect(decideClaim(s, 'u1', 'A', '')).toEqual({ changed: false, refusal: null });
-  });
-
-  it('refuses a second seat to the same browser', () => {
-    const s = empty();
-    decideClaim(s, 'u1', 'A', '');
-
-    expect(decideClaim(s, 'u1', 'B', '').refusal).toMatch(/already holds Team A/);
-  });
-
-  it('refuses claims once the draft has started', () => {
-    const s = empty();
-    s.phase = 'drafting';
-
-    expect(decideClaim(s, 'u1', 'A', '').changed).toBe(false);
-  });
-
-  it('records the captain name, capped at 30 characters', () => {
-    const s = empty();
-
-    decideClaim(s, 'u1', 'A', 'x'.repeat(40));
-
-    expect(s.teams.A.name).toHaveLength(30);
-  });
-
-  it('frees a seat for the next claimant', () => {
-    const s = empty();
-    decideClaim(s, 'u1', 'A', 'Ann');
+describe('freeing a seat', () => {
+  it('clears the seat and resets its name to the default', () => {
+    const s = lobby(makePreset([step('A', 'ban', 'maps')]));
+    Object.assign(s.teams.A, { owner: 'u1', name: 'Ann', captain: 'Ann' });
 
     freeSeat(s, 'A');
 
-    expect(s.teams.A).toMatchObject({ owner: null, connected: false, ready: false, captain: null });
-  });
-
-  it('resets the captain name of a freed seat to the default', () => {
-    const s = empty();
-    decideClaim(s, 'u1', 'A', 'Ann');
-
-    freeSeat(s, 'A');
-
-    expect(s.teams.A.name).toBe('Team A');
+    expect(s.teams.A).toMatchObject({ owner: null, connected: false, ready: false, captain: null, name: 'Team A' });
   });
 });
 
@@ -88,13 +27,16 @@ describe('room', () => {
     const room = (uid: string, secrets?: Pick<Storage, 'getItem' | 'setItem'>) => new Room({ store, roomId: 'r', preset, uid, now: () => clock.t, secrets });
     return { docs, clock, room };
   };
-  const seated = async (r: Room, team: Team | null) => {
-    await r.open(team);
+  const watching = async (r: Room) => {
+    await r.open();
     return r;
   };
+  const captains = async (s: ReturnType<typeof setup>, a = s.room('ua'), b = s.room('ub')) => {
+    await seatRooms(a, b);
+    return { a, b };
+  };
   const startDraft = async (s: ReturnType<typeof setup>) => {
-    const a = await seated(s.room('ua'), 'A');
-    const b = await seated(s.room('ub'), 'B');
+    const { a, b } = await captains(s);
     await a.setReady(true);
     await b.setReady(true);
     return { a, b };
@@ -103,60 +45,19 @@ describe('room', () => {
   it('seats two captains and a spectator', async () => {
     const s = setup();
 
-    const a = await seated(s.room('ua'), 'A');
-    const b = await seated(s.room('ub'), 'B');
-    const spec = await seated(s.room('us'), null);
+    const { a, b } = await captains(s);
+    const spec = await watching(s.room('us'));
 
     expect([a.role, b.role, spec.role]).toEqual(['A', 'B', 'spec']);
   });
 
-  it('tells a late claimant the seat is taken', async () => {
-    const s = setup();
-    await seated(s.room('ua'), 'A');
-
-    const late = await seated(s.room('ux'), 'A');
-
-    expect(late.notice).toMatch(/already taken/);
-    expect(late.role).toBe('spec');
-  });
-
-  it('lets a browser that opened without a seat claim a free one', async () => {
-    const s = setup();
-    const r = await seated(s.room('ua'), null);
-
-    await r.claim('A');
-
-    expect(r.role).toBe('A');
-  });
-
-  it('refuses a claim on a seat another browser holds', async () => {
-    const s = setup();
-    await seated(s.room('ua'), 'A');
-    const late = await seated(s.room('ux'), null);
-
-    await late.claim('A');
-
-    expect([late.role, late.notice]).toEqual(['spec', expect.stringMatching(/already taken/)]);
-  });
-
   it('restores the seat when the same browser reopens the room', async () => {
     const s = setup();
-    await seated(s.room('ua'), 'B');
+    await captains(s);
 
-    const again = await seated(s.room('ua'), null);
+    const again = await watching(s.room('ub'));
 
     expect(again.role).toBe('B');
-  });
-
-  it('frees a seat on release so another browser can claim it', async () => {
-    const s = setup();
-    const a = await seated(s.room('ua'), 'A');
-    const other = await seated(s.room('ux'), null);
-    await a.release();
-
-    await other.claim('A');
-
-    expect([a.role, other.role]).toEqual(['spec', 'A']);
   });
 
   it('starts the draft when both captains are ready', async () => {
@@ -169,8 +70,7 @@ describe('room', () => {
 
   it('does not start with only one captain ready', async () => {
     const s = setup();
-    const a = await seated(s.room('ua'), 'A');
-    await seated(s.room('ub'), 'B');
+    const { a } = await captains(s);
 
     await a.setReady(true);
 
@@ -208,24 +108,20 @@ describe('room', () => {
   it('refuses actions from a spectator', async () => {
     const s = setup();
     await startDraft(s);
-    const spec = await seated(s.room('us'), null);
+    const spec = await watching(s.room('us'));
 
     await spec.act('map-1');
 
     expect(spec.notice).toBe('You do not hold a seat');
   });
 
-  it('releases a lobby seat but not after the start', async () => {
+  it('refuses leaving once the draft has started', async () => {
     const s = setup();
-    const a = await seated(s.room('ua'), 'A');
-    await a.release();
-    const freed = a.state?.teams.A.owner;
-    const { a: a2 } = await startDraft(s);
+    const { a } = await startDraft(s);
 
-    await a2.release();
+    await a.leave();
 
-    expect(freed).toBeNull();
-    expect(a2.notice).toMatch(/cannot be released/);
+    expect([a.notice, a.role]).toEqual([expect.stringMatching(/cannot leave/), 'A']);
   });
 
   it('does nothing on tick before the deadline', async () => {
@@ -370,8 +266,7 @@ describe('room', () => {
     it('leaves a pick unrevealed when the picker\'s browser lost its secret', async () => {
       const s = setup(blindSteps());
       const secrets = new Map<string, string>();
-      const a = await seated(s.room('ua', { getItem: (k) => secrets.get(k) ?? null, setItem: (k, v) => void secrets.set(k, v) }), 'A');
-      const b = await seated(s.room('ub'), 'B');
+      const { a, b } = await captains(s, s.room('ua', { getItem: (k) => secrets.get(k) ?? null, setItem: (k, v) => void secrets.set(k, v) }));
       await a.setReady(true);
       await b.setReady(true);
       await a.act('cav');
