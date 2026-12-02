@@ -70,8 +70,8 @@ interface Flip {
 
 ## Flow
 
-1. **Join.** Enter a name, then **Join as captain**: the uid is appended to `captains`. Join is refused if there are
-   already two captains, or the draft has started.
+1. **Join.** Enter a name, then choose **Join as captain** (the uid is appended to `captains`) or **Watch**. Joining
+   as captain is refused if there are already two captains, or the draft has started.
 2. **Two captains in.** The lobby shows both names with no letters, and the two choices.
 3. **Pick sides.** Captain X clicks Team T. Then `ownerT = X`, the other seat goes to the other captain, and seat names
    are filled from `captainNames`. Sides are now settled. Allowed only while sides are not settled and no flip is
