@@ -304,14 +304,19 @@ export class Room {
     }
   }
 
-  /** The accepting captain's browser claims the flip once the proposer's reveal is overdue. */
+  /**
+   * The proposer's browser retries a reveal that failed to save; the accepting captain's browser claims the flip once the
+   * reveal is overdue. The forfeit is a background write retried every tick, so a refusal (the server clock may lag) stays quiet.
+   */
   private async tickFlip(s: DraftState) {
     const f = s.flip;
-    if (this.ticking || !f || f.acceptedAt === undefined || f.reveal || f.forfeit || this.role === 'spec' || this.role === f.by) return;
+    const role = this.role;
+    if (this.ticking || !f || f.acceptedAt === undefined || f.reveal || f.forfeit || role === 'spec') return;
+    if (role === f.by) return this.publishFlipReveal(s, role);
     if (this.d.now() < f.acceptedAt + FLIP_REVEAL_MS) return;
     this.ticking = true;
     try {
-      await this.seated((st, team, now) => forfeitFlip(st, team, now));
+      await this.mutate((st, now) => (st.teams[role].owner === this.d.uid ? forfeitFlip(st, role, now) : 'You do not hold that seat'));
     } finally {
       this.ticking = false;
     }

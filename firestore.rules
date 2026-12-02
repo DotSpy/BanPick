@@ -149,7 +149,7 @@ service cloud.firestore {
           // accept
           || (o != null && n != null && !('accept' in o) && ownerOf(otherSeat(o.by)) == request.auth.uid
             && n.keys().hasOnly(['by', 'commit', 'accept', 'acceptedAt']) && n.by == o.by && n.commit == o.commit
-            && isBit(n.accept) && n.acceptedAt is int && n.acceptedAt >= now - 10000 && n.acceptedAt <= now + 2000)
+            && isBit(n.accept) && n.acceptedAt is int && n.acceptedAt >= now - 3000 && n.acceptedAt <= now + 2000)
           // reveal
           || (o != null && n != null && 'accept' in o && !('reveal' in o) && !('forfeit' in o)
             && ownerOf(o.by) == request.auth.uid

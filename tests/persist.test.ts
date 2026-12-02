@@ -219,3 +219,14 @@ describe('coin flip in draft documents', () => {
     expect(loaded.ok && 'flip' in loaded.value).toBe(false);
   });
 });
+
+describe('coin flip trust', () => {
+  it('ignores a flip smuggled into the state blob', () => {
+    const doc = draftToDoc(createState('r', makePreset([step('A', 'ban', 'maps')]), { A: 'A', B: 'B' }, 0), 0);
+    doc.state = JSON.stringify({ ...JSON.parse(doc.state), flip: { by: 'A', commit: 'x' } });
+
+    const loaded = draftFromDoc(doc);
+
+    expect(loaded.ok && loaded.value.flip).toBeFalsy();
+  });
+});

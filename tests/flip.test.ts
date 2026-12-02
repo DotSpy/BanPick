@@ -41,6 +41,15 @@ describe('coin flip', () => {
     expect(proposeFlip(half, 'A', c)).not.toBeNull();
   });
 
+  it('clears Ready flags given before the proposal, so nobody starts on a side they did not confirm', () => {
+    const s = seated();
+    setReady(s, 'A', true, 0);
+
+    proposeFlip(s, 'B', 'c'.repeat(64));
+
+    expect([s.teams.A.ready, s.teams.B.ready]).toEqual([false, false]);
+  });
+
   it('only the other seat accepts', () => {
     const s = seated();
     proposeFlip(s, 'A', 'c'.repeat(64));

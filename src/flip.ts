@@ -41,6 +41,8 @@ export function proposeFlip(s: DraftState, team: Team, commit: string): string |
   if (s.flip) return 'A coin flip was already proposed';
   if (!s.teams.A.owner || !s.teams.B.owner) return 'Both captains must be seated';
   s.flip = { by: team, commit };
+  // A Ready given before the flip was for a side that may change
+  s.teams.A.ready = s.teams.B.ready = false;
   return null;
 }
 

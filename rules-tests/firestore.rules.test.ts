@@ -618,6 +618,7 @@ describe('rules: drafts, coin flip', () => {
   it.each([
     ['by the proposer', 'ua', accepted()],
     ['with a made-up time', 'ub', accepted(60_000)],
+    ['backdated to shorten the reveal window', 'ub', accepted(8_000)],
     ['with a bad bit', 'ub', { ...accepted(), accept: '2' }],
   ])('refuses an acceptance %s', async (_, uid, flip) => {
     await seed('drafts/r', seated(proposed));
