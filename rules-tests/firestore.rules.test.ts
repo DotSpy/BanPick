@@ -570,160 +570,271 @@ describe('rules: presets, image links', () => {
   });
 });
 
+// Lobby with two joined captains (ua, ub) and no seats yet, unless `over` says otherwise
+const captainsDraft = (over: object = {}) => lobbyDraft({ captains: ['ua', 'ub'], ...over });
+const writeAs = (uid: string, data: object) => updateDoc(draftRef(as(uid)), { state: 's2', updatedAt: 2, ...data });
+
+describe('rules: drafts, captains', () => {
+  it('lets a user join as the first captain', async () => {
+    await seed('drafts/r', lobbyDraft());
+
+    await assertSucceeds(writeAs('ua', { captains: ['ua'] }));
+  });
+
+  it.each([
+    ['as a third captain', captainsDraft(), 'uc', { captains: ['ua', 'ub', 'uc'] }],
+    ['twice', lobbyDraft({ captains: ['ua'] }), 'ua', { captains: ['ua', 'ua'] }],
+    ['in the name of another uid', lobbyDraft(), 'ua', { captains: ['ux'] }],
+    ['and take a seat before sides are settled', lobbyDraft({ captains: ['ua'] }), 'ub', { captains: ['ua', 'ub'], ownerA: 'ub' }],
+  ])('refuses joining %s', async (_, draft, uid, data) => {
+    await seed('drafts/r', draft);
+
+    await assertFails(writeAs(uid, data));
+  });
+
+  it('seats a captain who joins after the other captain left a settled lobby', async () => {
+    await seed('drafts/r', lobbyDraft({ captains: ['ua'], ownerA: 'ua' }));
+
+    await assertFails(writeAs('uc', { captains: ['ua', 'uc'] }));
+    await assertSucceeds(writeAs('uc', { captains: ['ua', 'uc'], ownerB: 'uc' }));
+  });
+
+  it('lets a captain leave, freeing their seat', async () => {
+    await seed('drafts/r', captainsDraft({ ownerA: 'ua', ownerB: 'ub' }));
+
+    await assertSucceeds(writeAs('ub', { captains: ['ua'], ownerB: null }));
+  });
+
+  it('refuses removing another captain', async () => {
+    await seed('drafts/r', captainsDraft());
+
+    await assertFails(writeAs('ua', { captains: ['ua'] }));
+  });
+
+  it('lets a captain pick sides by hand, seating both captains', async () => {
+    await seed('drafts/r', captainsDraft());
+
+    await assertSucceeds(writeAs('ub', { ownerA: 'ub', ownerB: 'ua' }));
+  });
+
+  it.each([
+    ['taking both seats', captainsDraft(), { ownerA: 'ub', ownerB: 'ub' }],
+    ['seating a stranger', captainsDraft(), { ownerA: 'ub', ownerB: 'ux' }],
+    ['with one captain', lobbyDraft({ captains: ['ub'] }), { ownerA: 'ub' }],
+    ['once sides are settled', captainsDraft({ ownerA: 'ua', ownerB: 'ub' }), { ownerA: 'ub', ownerB: 'ua' }],
+    ['during a coin flip', captainsDraft({ flip: { by: 'ua', commit: 'c'.repeat(64) } }), { ownerA: 'ub', ownerB: 'ua' }],
+  ])('refuses a hand pick %s', async (_, draft, owners) => {
+    await seed('drafts/r', draft);
+
+    await assertFails(writeAs('ub', owners));
+  });
+
+  it('refuses the old seat claim on a draft with captains', async () => {
+    await seed('drafts/r', captainsDraft());
+
+    await assertFails(writeAs('ux', { ownerA: 'ux' }));
+  });
+
+  it('still lets an older draft without captains claim seats', async () => {
+    await seed('drafts/r', lobbyDraft());
+
+    await assertSucceeds(writeAs('ua', { ownerA: 'ua' }));
+  });
+
+  it('lets an unseated captain rename', async () => {
+    await seed('drafts/r', captainsDraft());
+
+    await assertSucceeds(writeAs('ua', {}));
+  });
+
+  it('refuses starting the draft before sides are settled', async () => {
+    await seed('drafts/r', captainsDraft({ ownerA: 'ua' }));
+
+    await assertFails(writeAs('ua', { phase: 'drafting' }));
+  });
+
+  it('refuses creating a draft that already lists captains', async () => {
+    await assertFails(setDoc(draftRef(as('ua')), { ...lobbyDraft(), captains: ['ua'] }));
+  });
+});
+
 describe('rules: drafts, coin flip', () => {
   const salt = 'a'.repeat(32);
   const commitOf = (bit: string) => createHash('sha256').update(`${bit}:${salt}`).digest('hex');
-  const proposed = { by: 'A', commit: commitOf('0') };
-  const accepted = (ago = 0, bit = '0') => ({ ...proposed, accept: bit, acceptedAt: Date.now() - ago });
+  const proposed = { by: 'ua', commit: commitOf('0') };
+  const accepted = (ago = 0, bit = '0') => ({ ...proposed, accept: bit, acceptedAt: Date.now() - ago, acceptedBy: 'ub' });
+  // Proposer bit 0, accepter bit 0: ua wins
   const revealed = (bit = '0') => ({ ...accepted(1000, bit), reveal: { bit: '0', salt } });
-  const seated = (flip?: object) => lobbyDraft({ ownerA: 'ua', ownerB: 'ub', ...(flip ? { flip } : {}) });
-  const write = (uid: string, data: object) => updateDoc(draftRef(as(uid)), { state: 's2', updatedAt: 2, ...data });
+  const withFlip = (flip?: object, over: object = {}) => captainsDraft({ ...(flip ? { flip } : {}), ...over });
 
-  it('lets a seated captain propose once both seats are taken', async () => {
-    await seed('drafts/r', seated());
+  it('lets a captain propose once two captains have joined', async () => {
+    await seed('drafts/r', withFlip());
 
-    await assertSucceeds(write('ua', { flip: proposed }));
+    await assertSucceeds(writeAs('ua', { flip: proposed }));
+  });
+
+  it('lets a captain propose after sides were picked by hand', async () => {
+    await seed('drafts/r', withFlip(undefined, { ownerA: 'ua', ownerB: 'ub' }));
+
+    await assertSucceeds(writeAs('ua', { flip: proposed }));
   });
 
   it.each([
-    ['with a seat empty', lobbyDraft({ ownerA: 'ua' }), 'ua', proposed],
-    ['over an existing flip', seated(proposed), 'ub', { by: 'B', commit: commitOf('1') }],
-    ['for the other seat', seated(), 'ua', { by: 'B', commit: commitOf('0') }],
-    ['with a malformed commit', seated(), 'ua', { by: 'A', commit: 'abc' }],
-    ['with the accept filled in', seated(), 'ua', { ...proposed, accept: '0', acceptedAt: Date.now() }],
+    ['with one captain', lobbyDraft({ captains: ['ua'] }), 'ua', proposed],
+    ['by a non-captain', withFlip(), 'ux', { by: 'ux', commit: commitOf('0') }],
+    ['over an existing flip', withFlip(proposed), 'ub', { by: 'ub', commit: commitOf('1') }],
+    ['in the name of the other captain', withFlip(), 'ua', { by: 'ub', commit: commitOf('0') }],
+    ['with a malformed commit', withFlip(), 'ua', { by: 'ua', commit: 'abc' }],
+    ['with the accept filled in', withFlip(), 'ua', { ...proposed, accept: '0', acceptedAt: Date.now(), acceptedBy: 'ua' }],
   ])('refuses a proposal %s', async (_, draft, uid, flip) => {
     await seed('drafts/r', draft);
 
-    await assertFails(write(uid, { flip }));
+    await assertFails(writeAs(uid, { flip }));
   });
 
-  it('lets either seat decline or cancel before acceptance', async () => {
-    await seed('drafts/r', seated(proposed));
+  it('lets either captain decline or cancel before acceptance', async () => {
+    await seed('drafts/r', withFlip(proposed));
 
-    await assertSucceeds(write('ub', { flip: deleteField() }));
+    await assertSucceeds(writeAs('ub', { flip: deleteField() }));
   });
 
   it('refuses clearing an accepted flip', async () => {
-    await seed('drafts/r', seated(accepted()));
+    await seed('drafts/r', withFlip(accepted()));
 
-    await assertFails(write('ua', { flip: deleteField() }));
+    await assertFails(writeAs('ua', { flip: deleteField() }));
   });
 
-  it('lets the other seat accept', async () => {
-    await seed('drafts/r', seated(proposed));
+  it('lets the other captain accept', async () => {
+    await seed('drafts/r', withFlip(proposed));
 
-    await assertSucceeds(write('ub', { flip: accepted() }));
+    await assertSucceeds(writeAs('ub', { flip: accepted() }));
   });
 
   it.each([
-    ['by the proposer', 'ua', accepted()],
+    ['by the proposer', 'ua', { ...accepted(), acceptedBy: 'ua' }],
+    ['by a non-captain', 'ux', { ...accepted(), acceptedBy: 'ux' }],
+    ['naming someone else as the accepter', 'ub', { ...accepted(), acceptedBy: 'ux' }],
     ['with a made-up time', 'ub', accepted(60_000)],
     ['backdated to shorten the reveal window', 'ub', accepted(8_000)],
     ['with a bad bit', 'ub', { ...accepted(), accept: '2' }],
   ])('refuses an acceptance %s', async (_, uid, flip) => {
-    await seed('drafts/r', seated(proposed));
+    await seed('drafts/r', withFlip(proposed));
 
-    await assertFails(write(uid, { flip }));
+    await assertFails(writeAs(uid, { flip }));
   });
 
   it('lets the proposer reveal the committed bit', async () => {
     const flip = accepted(1000);
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip));
 
-    await assertSucceeds(write('ua', { flip: { ...flip, reveal: { bit: '0', salt } } }));
+    await assertSucceeds(writeAs('ua', { flip: { ...flip, reveal: { bit: '0', salt } } }));
   });
 
   it.each([
-    ['with another bit', 'ua', { ...accepted(1000), reveal: { bit: '1', salt } }],
-    ['by the other seat', 'ub', revealed()],
-  ])('refuses a reveal %s', async (_, uid, flip) => {
-    const seededFlip = accepted(1000);
-    await seed('drafts/r', seated(seededFlip));
+    ['with another bit', 'ua', { bit: '1', salt }],
+    ['by the other captain', 'ub', { bit: '0', salt }],
+  ])('refuses a reveal %s', async (_, uid, reveal) => {
+    const flip = accepted(1000);
+    await seed('drafts/r', withFlip(flip));
 
-    await assertFails(write(uid, { flip: { ...flip, acceptedAt: seededFlip.acceptedAt } }));
+    await assertFails(writeAs(uid, { flip: { ...flip, reveal } }));
   });
 
-  it('lets the accepting seat claim a forfeit 15 s after accepting', async () => {
+  it('lets the accepter claim a forfeit 15 s after accepting', async () => {
     const flip = accepted(16_000);
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip));
 
-    await assertSucceeds(write('ub', { flip: { ...flip, forfeit: true } }));
+    await assertSucceeds(writeAs('ub', { flip: { ...flip, forfeit: true } }));
   });
 
   it.each([
-    ['too early', 'ub', 5_000],
-    ['by the proposer', 'ua', 16_000],
-  ])('refuses a forfeit %s', async (_, uid, ago) => {
-    const flip = accepted(ago);
-    await seed('drafts/r', seated(flip));
+    ['too early', 'ub', 5_000, ['ua', 'ub']],
+    ['by the proposer', 'ua', 16_000, ['ua', 'ub']],
+    ['by a captain who joined after the accepter left', 'uc', 16_000, ['ua', 'uc']],
+  ])('refuses a forfeit %s', async (_, uid, ago, captains) => {
+    const flip = accepted(ago as number);
+    await seed('drafts/r', withFlip(flip, { captains }));
 
-    await assertFails(write(uid, { flip: { ...flip, forfeit: true } }));
+    await assertFails(writeAs(uid as string, { flip: { ...flip, forfeit: true } }));
   });
 
-  // revealed(): proposer bit 0, accepter bit 0, so Team A (ua) wins
-  it('lets the winner keep their side', async () => {
+  it('lets the winner choose a side, seating the other captain opposite', async () => {
     const flip = revealed();
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip));
 
-    await assertSucceeds(write('ua', { flip: { ...flip, side: 'A' } }));
+    await assertSucceeds(writeAs('ua', { flip: { ...flip, side: 'B' }, ownerA: 'ub', ownerB: 'ua' }));
   });
 
-  it('lets the winner take the other side by swapping the seats', async () => {
+  it('lets the winner override sides picked by hand', async () => {
     const flip = revealed();
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip, { ownerA: 'ub', ownerB: 'ua' }));
 
-    await assertSucceeds(write('ua', { flip: { ...flip, side: 'B' }, ownerA: 'ub', ownerB: 'ua' }));
+    await assertSucceeds(writeAs('ua', { flip: { ...flip, side: 'A' }, ownerA: 'ua', ownerB: 'ub' }));
+  });
+
+  it('lets the winner choose when the loser has left', async () => {
+    const flip = revealed();
+    await seed('drafts/r', withFlip(flip, { captains: ['ua'] }));
+
+    await assertSucceeds(writeAs('ua', { flip: { ...flip, side: 'A' }, ownerA: 'ua' }));
   });
 
   it('lets the accepter choose after winning by forfeit', async () => {
     const flip = { ...accepted(16_000), forfeit: true };
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip));
 
-    await assertSucceeds(write('ub', { flip: { ...flip, side: 'B' } }));
+    await assertSucceeds(writeAs('ub', { flip: { ...flip, side: 'B' }, ownerA: 'ua', ownerB: 'ub' }));
   });
 
   it.each([
-    ['by the loser', 'ub', { side: 'A' }, {}],
-    ['that moves only one owner', 'ua', { side: 'B' }, { ownerA: 'ub' }],
-    ['that swaps seats for the same side', 'ua', { side: 'A' }, { ownerA: 'ub', ownerB: 'ua' }],
+    ['by the loser', 'ub', { side: 'A' }, { ownerA: 'ub', ownerB: 'ua' }],
+    ['that seats a stranger', 'ua', { side: 'A' }, { ownerA: 'ua', ownerB: 'ux' }],
+    ['that leaves the other captain out', 'ua', { side: 'A' }, { ownerA: 'ua' }],
+    ['that puts the winner on the other side', 'ua', { side: 'A' }, { ownerA: 'ub', ownerB: 'ua' }],
   ])('refuses a side choice %s', async (_, uid, extra, owners) => {
     const flip = revealed();
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip));
 
-    await assertFails(write(uid, { flip: { ...flip, ...extra }, ...owners }));
+    await assertFails(writeAs(uid, { flip: { ...flip, ...extra }, ...owners }));
   });
 
   it('refuses choosing a side twice', async () => {
     const flip = { ...revealed(), side: 'A' };
-    await seed('drafts/r', seated(flip));
+    await seed('drafts/r', withFlip(flip, { ownerA: 'ua', ownerB: 'ub' }));
 
-    await assertFails(write('ua', { flip: { ...flip, side: 'B' }, ownerA: 'ub', ownerB: 'ua' }));
+    await assertFails(writeAs('ua', { flip: { ...flip, side: 'B' }, ownerA: 'ub', ownerB: 'ua' }));
   });
 
-  it('clears an unaccepted flip when its proposer leaves the seat', async () => {
-    await seed('drafts/r', seated(proposed));
+  it('clears an unaccepted flip when a captain leaves', async () => {
+    await seed('drafts/r', withFlip(proposed));
 
-    await assertSucceeds(write('ua', { ownerA: null, flip: deleteField() }));
+    await assertSucceeds(writeAs('ub', { captains: ['ua'], flip: deleteField() }));
   });
 
-  it('keeps an accepted flip when a captain leaves', async () => {
-    await seed('drafts/r', seated(accepted()));
+  it('keeps an accepted flip when the loser leaves', async () => {
+    await seed('drafts/r', withFlip(revealed()));
 
-    await assertSucceeds(write('ub', { ownerB: null }));
-    await seed('drafts/r', seated(accepted()));
-    await assertFails(write('ub', { ownerB: null, flip: deleteField() }));
+    await assertSucceeds(writeAs('ub', { captains: ['ua'] }));
+    await seed('drafts/r', withFlip(revealed()));
+    await assertFails(writeAs('ub', { captains: ['ua'], flip: deleteField() }));
+  });
+
+  it('refuses the winner leaving before choosing a side', async () => {
+    await seed('drafts/r', withFlip(revealed()));
+
+    await assertFails(writeAs('ua', { captains: ['ub'] }));
   });
 
   it('refuses starting the draft while the flip is unsettled', async () => {
-    await seed('drafts/r', seated(revealed()));
+    await seed('drafts/r', withFlip(revealed(), { ownerA: 'ua', ownerB: 'ub' }));
 
-    await assertFails(write('ua', { phase: 'drafting' }));
+    await assertFails(writeAs('ua', { phase: 'drafting' }));
   });
 
   it('lets the draft start once a side is chosen', async () => {
-    await seed('drafts/r', seated({ ...revealed(), side: 'A' }));
+    await seed('drafts/r', withFlip({ ...revealed(), side: 'A' }, { ownerA: 'ua', ownerB: 'ub' }));
 
-    await assertSucceeds(write('ua', { phase: 'drafting' }));
+    await assertSucceeds(writeAs('ua', { phase: 'drafting' }));
   });
 
   it('refuses creating a draft that already carries a flip', async () => {

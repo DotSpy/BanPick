@@ -117,20 +117,72 @@ service cloud.firestore {
           && e.get('commit', '') == hashing.sha256(r.itemId + ':' + r.salt).toHexString().lower();
       }
 
-      // Coin flip for sides (src/flip.ts), by commit-reveal: the proposer commits to a hidden bit, the other seat adds a
-      // plain bit, the proposer reveals. Each seat writes only its own step, and the result follows from the bits alone.
+      function lobbyStays() {
+        return resource.data.phase == 'lobby' && request.resource.data.phase == 'lobby';
+      }
+      // Captains (src/captains.ts) join the lobby by name, without a side; seats are assigned once sides are settled.
+      // Drafts stored before captains existed have no list: their seated owners count, and the old seat claims apply.
+      function captains() {
+        return resource.data.get('captains', [resource.data.ownerA, resource.data.ownerB].removeAll([null]));
+      }
+      function isCaptain() {
+        return request.auth.uid in captains();
+      }
+      function legacy() {
+        return !('captains' in resource.data);
+      }
+      // The captain other than uid, or null when there is none.
+      function otherCaptain(uid) {
+        let rest = captains().removeAll([uid]);
+        return rest.size() > 0 ? rest[0] : null;
+      }
+      // A new captain is appended. If a captain left after sides were settled, the newcomer takes the free seat.
+      function joinOk() {
+        let r = resource.data;
+        let q = request.resource.data;
+        let me = request.auth.uid;
+        let halfA = r.ownerA != null && r.ownerB == null;
+        let halfB = r.ownerB != null && r.ownerA == null;
+        return !(me in captains()) && captains().size() < 2
+          && q.captains == captains().concat([me])
+          && ((!halfA && !halfB && q.ownerA == r.ownerA && q.ownerB == r.ownerB)
+            || (halfA && q.ownerA == r.ownerA && q.ownerB == me)
+            || (halfB && q.ownerB == r.ownerB && q.ownerA == me));
+      }
+      // A captain removes only themselves and frees only their own seat. The coin flip winner stays until they choose.
+      function leaveOk() {
+        let r = resource.data;
+        let q = request.resource.data;
+        let me = request.auth.uid;
+        let o = oldFlip();
+        return isCaptain() && q.captains == captains().removeAll([me])
+          && q.ownerA == (r.ownerA == me ? null : r.ownerA)
+          && q.ownerB == (r.ownerB == me ? null : r.ownerB)
+          && (!('flip' in changed()) || (o != null && !('accept' in o) && newFlip() == null))
+          && !(o != null && !('side' in o) && ('reveal' in o || 'forfeit' in o) && flipWinner(o) == me);
+      }
+      // Sides picked by hand: the two captains take one seat each, while no coin flip is pending.
+      function pickOk() {
+        let r = resource.data;
+        let q = request.resource.data;
+        let c = captains();
+        return isCaptain() && c.size() == 2 && r.ownerA == null && r.ownerB == null
+          && ((q.ownerA == c[0] && q.ownerB == c[1]) || (q.ownerA == c[1] && q.ownerB == c[0]))
+          && (oldFlip() == null || 'side' in oldFlip());
+      }
+
+      // Coin flip for sides (src/flip.ts), by commit-reveal between the two captains, keyed by uid: the proposer commits
+      // to a hidden bit, the other captain adds a plain bit, the proposer reveals. Each captain writes only their own
+      // step, and the result follows from the bits alone.
       function oldFlip() {
         return resource.data.get('flip', null);
       }
       function newFlip() {
         return request.resource.data.get('flip', null);
       }
-      function otherSeat(team) {
-        return team == 'A' ? 'B' : 'A';
-      }
       function flipWinner(f) {
-        return f.get('forfeit', false) == true ? otherSeat(f.by)
-          : (f.reveal.bit == f.accept ? f.by : otherSeat(f.by));
+        return f.get('forfeit', false) == true ? f.acceptedBy
+          : (f.reveal.bit == f.accept ? f.by : f.acceptedBy);
       }
       // Accepted, and neither revealed nor forfeited yet.
       function awaitingReveal(o) {
@@ -142,48 +194,52 @@ service cloud.firestore {
       function flipStepOk() {
         let o = oldFlip();
         let n = newFlip();
+        let me = request.auth.uid;
         let now = request.time.toMillis();
         return
           // propose
-          (o == null && n != null && resource.data.ownerA != null && resource.data.ownerB != null
-            && n.keys().hasOnly(['by', 'commit']) && (n.by == 'A' || n.by == 'B') && ownerOf(n.by) == request.auth.uid
+          (o == null && n != null && captains().size() == 2
+            && n.keys().hasOnly(['by', 'commit']) && n.by == me
             && n.commit is string && n.commit.size() == 64)
           // cancel or decline
           || (o != null && n == null && !('accept' in o))
           // accept
-          || (o != null && n != null && !('accept' in o) && ownerOf(otherSeat(o.by)) == request.auth.uid
-            && n.keys().hasOnly(['by', 'commit', 'accept', 'acceptedAt']) && n.by == o.by && n.commit == o.commit
-            && isBit(n.accept) && n.acceptedAt is int && n.acceptedAt >= now - 3000 && n.acceptedAt <= now + 2000)
+          || (o != null && n != null && !('accept' in o) && me != o.by
+            && n.keys().hasOnly(['by', 'commit', 'accept', 'acceptedAt', 'acceptedBy']) && n.by == o.by && n.commit == o.commit
+            && n.acceptedBy == me && isBit(n.accept)
+            && n.acceptedAt is int && n.acceptedAt >= now - 3000 && n.acceptedAt <= now + 2000)
           // reveal
-          || (awaitingReveal(o) && n != null && ownerOf(o.by) == request.auth.uid
+          || (awaitingReveal(o) && n != null && o.by == me
             && n.diff(o).affectedKeys().hasOnly(['reveal']) && 'reveal' in n
             && n.reveal.keys().hasOnly(['bit', 'salt']) && isBit(n.reveal.bit)
             && n.reveal.salt is string && n.reveal.salt.size() >= 32
             && hashing.sha256(n.reveal.bit + ':' + n.reveal.salt).toHexString().lower() == o.commit)
           // forfeit
-          || (awaitingReveal(o) && n != null && ownerOf(otherSeat(o.by)) == request.auth.uid && now >= o.acceptedAt + 15000
+          || (awaitingReveal(o) && n != null && o.acceptedBy == me && now >= o.acceptedAt + 15000
             && n.diff(o).affectedKeys().hasOnly(['forfeit']) && n.get('forfeit', false) == true);
       }
-      // The winner records a side once; taking the other side swaps the two owners exactly.
+      // The winner records a side once and takes that seat; the other captain, if still there, takes the other one.
       function flipSideOk() {
         let o = oldFlip();
         let n = newFlip();
-        let r = resource.data;
         let q = request.resource.data;
+        let me = request.auth.uid;
         return o != null && n != null && ('reveal' in o || 'forfeit' in o) && !('side' in o)
-          && ownerOf(flipWinner(o)) == request.auth.uid
+          && flipWinner(o) == me
           && n.diff(o).affectedKeys().hasOnly(['side']) && (n.side == 'A' || n.side == 'B')
-          && (n.side == flipWinner(o)
-            ? (q.ownerA == r.ownerA && q.ownerB == r.ownerB)
-            : (q.ownerA == r.ownerB && q.ownerB == r.ownerA));
+          && (n.side == 'A'
+            ? (q.ownerA == me && q.ownerB == otherCaptain(me))
+            : (q.ownerB == me && q.ownerA == otherCaptain(me)));
       }
-      // Leaving a seat drops a flip nobody accepted yet; an accepted one stays with the seats.
+      // Leaving a seat drops a flip nobody accepted yet; an accepted one stays.
       function releaseFlipOk() {
         return !('flip' in changed()) || (oldFlip() != null && !('accept' in oldFlip()) && newFlip() == null);
       }
-      // The draft cannot leave the lobby while a coin flip is unsettled.
-      function flipSettled() {
-        return request.resource.data.phase == resource.data.phase || oldFlip() == null || 'side' in oldFlip();
+      // The draft leaves the lobby only with both seats taken and no coin flip unsettled.
+      function startOk() {
+        let q = request.resource.data;
+        return q.phase == resource.data.phase
+          || (q.ownerA != null && q.ownerB != null && (oldFlip() == null || 'side' in oldFlip()));
       }
 
       allow read: if request.auth != null;
@@ -194,6 +250,7 @@ service cloud.firestore {
         && request.resource.data.confirm == null
         && request.resource.data.get('reveals', []).size() == 0
         && request.resource.data.get('flip', null) == null
+        && request.resource.data.get('captains', []).size() == 0
         && request.resource.data.preset is string
         && request.resource.data.preset.size() < 100000
         && request.resource.data.turnTeams.size() <= 5000
@@ -203,8 +260,9 @@ service cloud.firestore {
         && request.resource.data.expireAt <= request.time + duration.value(93, 'd');
 
       allow update: if request.auth != null && (
-        // Claim an empty seat in the lobby.
+        // Claim an empty seat in the lobby (drafts stored before captains existed).
         (
+          legacy() &&
           resource.data.phase == 'lobby' &&
           request.resource.data.phase == 'lobby' &&
           (
@@ -218,8 +276,9 @@ service cloud.firestore {
               changed().hasOnly(['ownerB', 'state', 'updatedAt']))
           )
         ) ||
-        // Release your own seat in the lobby.
+        // Release your own seat in the lobby (drafts stored before captains existed).
         (
+          legacy() &&
           resource.data.phase == 'lobby' &&
           request.resource.data.phase == 'lobby' &&
           (
@@ -235,20 +294,36 @@ service cloud.firestore {
               releaseFlipOk())
           )
         ) ||
-        // A seat takes one step of the coin flip in the lobby.
+        // Join as a captain.
         (
-          isSeat() &&
-          resource.data.phase == 'lobby' &&
-          request.resource.data.phase == 'lobby' &&
+          lobbyStays() &&
+          changed().hasOnly(['captains', 'ownerA', 'ownerB', 'state', 'updatedAt']) &&
+          joinOk()
+        ) ||
+        // Leave as a captain.
+        (
+          lobbyStays() &&
+          changed().hasOnly(['captains', 'ownerA', 'ownerB', 'flip', 'state', 'updatedAt']) &&
+          leaveOk()
+        ) ||
+        // Pick sides by hand.
+        (
+          lobbyStays() &&
+          changed().hasOnly(['ownerA', 'ownerB', 'state', 'updatedAt']) &&
+          pickOk()
+        ) ||
+        // A captain takes one step of the coin flip.
+        (
+          isCaptain() &&
+          lobbyStays() &&
           seatsSame() &&
           changed().hasOnly(['flip', 'state', 'updatedAt']) &&
           flipStepOk()
         ) ||
         // The coin flip winner chooses a side.
         (
-          isSeat() &&
-          resource.data.phase == 'lobby' &&
-          request.resource.data.phase == 'lobby' &&
+          isCaptain() &&
+          lobbyStays() &&
           changed().hasOnly(['flip', 'ownerA', 'ownerB', 'state', 'updatedAt']) &&
           flipSideOk()
         ) ||
@@ -259,16 +334,17 @@ service cloud.firestore {
           changed().hasOnly(['reveals', 'updatedAt']) &&
           revealOk()
         ) ||
-        // Seat owners write draft state. Preset, turnTeams and recorded history are fixed; see the helpers above.
+        // Seat owners write draft state, and captains in the lobby (names). Preset, turnTeams and recorded history are
+        // fixed; see the helpers above.
         (
-          isSeat() &&
+          (isSeat() || (isCaptain() && resource.data.phase == 'lobby')) &&
           seatsSame() &&
           changed().hasOnly(['state', 'phase', 'deadline', 'turnIndex', 'updatedAt', 'history', 'confirm']) &&
           phaseOk() &&
           positionOk() &&
           historyOk() &&
           confirmOk() &&
-          flipSettled()
+          startOk()
         )
       );
 
