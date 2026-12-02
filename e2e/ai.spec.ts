@@ -55,8 +55,11 @@ test('invalid JSON lists errors with paths and line numbers', async ({ page }) =
   const bad = { ...presets.basic, steps: [{ ...presets.basic.steps[0], count: 0 }, ...presets.basic.steps.slice(1)] };
   await jsonBox(page).fill(JSON.stringify(bad, null, 2));
   await validate(page).click();
-  await expect(errors(page).filter({ hasText: 'steps[0].count' }).first()).toHaveText(/^steps\[0\]\.count: /);
+  await expect(errors(page).filter({ hasText: 'steps[0].count' }).first()).toHaveText(/^steps\[0\]\.count, line \d+: /);
+});
 
+test('malformed JSON shows a parse error with a line number', async ({ page }) => {
+  await openAi(page);
   await jsonBox(page).fill('{\n  "name": "x"\n  "steps": []\n}');
   await validate(page).click();
   await expect(errors(page).first()).toHaveText(/line 3\b/);
