@@ -108,6 +108,33 @@ export function shownList(ctx: Ctx, turn: Turn, history: Entry[] = ctx.history):
   return itemsFor(ctx.preset, turn).filter((id) => isAvailable(ctx, turn, id) || ((isBanned(ctx, turn, id, history) || pickersOf(turn, id, history).length > 0) && passesRestriction(ctx, turn, id)));
 }
 
+/** One side's tiles on a side-restricted step: the step's own side (`current`) or the whole of another. */
+export interface SideSection {
+  tag: string;
+  ids: string[];
+  current: boolean;
+}
+
+/**
+ * The whole pool split by side for a side-restricted step, or null for other steps. A captain always gets the side they ban from
+ * (the opponent's) first, so the order never changes between steps; spectators get the step's side first.
+ */
+export function sideSections(ctx: Ctx, turn: Turn, history: Entry[], viewer: Team | null): SideSection[] | null {
+  const { preset } = ctx;
+  const tag = preset.tagging.tag;
+  if (turn.restrict !== 'tag' || !tag) return null;
+  const tags = tagsOf(ctx);
+  const own = tags[ownerOf(preset, turn)];
+  if (own === null) return null;
+  const sections = (preset.tagging.values ?? [own]).map((value): SideSection =>
+    value === own
+      ? { tag: value, ids: shownList(ctx, turn, history), current: true }
+      : { tag: value, ids: preset.pools[turn.target].items.filter((i) => i.tags?.[tag] === value).map((i) => i.id), current: false });
+  const first = viewer ? tags[otherTeam(viewer)] : own;
+  const lead = sections.find((x) => x.tag === first) ?? sections.find((x) => x.current)!;
+  return [lead, ...sections.filter((x) => x !== lead)];
+}
+
 export function availableList(ctx: Ctx, turn: Turn): string[] {
   return itemsFor(ctx.preset, turn).filter((id) => isAvailable(ctx, turn, id));
 }

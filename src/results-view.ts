@@ -20,8 +20,13 @@ export function finishedBar(state: DraftState): HTMLElement {
   return h('p', { className: 'turn finished', textContent: parts.join(' \u00b7 ') });
 }
 
+const DICE = '\u{1F3B2}';
+/** An item's name, followed by a small dice when it was drawn at random. */
+const nameOf = (c: Choice, tag: 'span' | 'strong' = 'span') =>
+  h(tag, {}, c.name, ...(c.random ? [' ', h('span', { className: 'dice', role: 'img', title: 'Drawn at random', ariaLabel: 'drawn at random', textContent: DICE })] : []));
+
 const chips = (action: 'pick' | 'ban', list: Choice[]) =>
-  list.map((c) => h('li', { className: action }, itemIcon(c, '', c.size ?? 'medium'), h('span', { textContent: c.name })));
+  list.map((c) => h('li', { className: action }, itemIcon(c, '', c.size ?? 'medium'), nameOf(c)));
 
 const row = (label: string, action: 'pick' | 'ban', list: Choice[], className = '') =>
   h('div', { className: `result-row ${className}`.trim() }, h('h4', { textContent: cap(rowLabel(label, list.length)) }), h('ul', {}, ...chips(action, list)));
@@ -35,7 +40,7 @@ function matchesView(r: DraftResults): HTMLElement {
     h('ul', { className: `match-side team-${team}` }, ...list.map((c) =>
       h('li', {}, itemIcon(c, '', 'large'),
         h('div', { className: 'match-div' },
-          h('span', { textContent: c.name }),
+          nameOf(c),
           ...(c.order ? [h('span', { className: `pick-order ${c.order}`, textContent: PICK_ORDER_LABEL[c.order] })] : [])))));
   return h('section', { className: 'result-matches' },
     h('div', { className: 'match-head' }, ...[r.teams[0], null, r.teams[1]].map((t) => (t ? h('h3', { className: `team-${t.team}`, textContent: teamTitle(t) }) : h('span')))),
@@ -55,7 +60,7 @@ function summary(r: DraftResults): HTMLElement {
   const rest = unmatched(r);
   const shared = rest.shared.map((s) =>
     h('section', { className: 'result-map' }, h('h3', { textContent: cap(rowLabel(s.target, s.picks.length)) }),
-      ...s.picks.map((c) => h('div', { className: 'result-map-pick' }, itemIcon(c, '', 'large'), h('div', {}, h('strong', { textContent: c.name }), h('span', { className: 'by', textContent: `picked by ${c.by}` }))))));
+      ...s.picks.map((c) => h('div', { className: 'result-map-pick' }, itemIcon(c, '', 'large'), h('div', {}, nameOf(c, 'strong'), h('span', { className: 'by', textContent: `picked by ${c.by}` }))))));
   const column = (t: DraftResults['teams'][number]) => {
     const picks = t.groups.filter((g) => g.picks.length).map((g) => row(g.target, 'pick', g.picks));
     const bans = t.groups.filter((g) => g.bans.length).map((g) => row(`Banned ${g.target}`, 'ban', g.bans, 'bans'));
@@ -119,7 +124,9 @@ export function drawPickOrder(ctx: CanvasRenderingContext2D, order: PickOrder, x
   ctx.textAlign = align;
 }
 
-type Loaded = { name: string; img: HTMLImageElement | null; by?: string; order?: PickOrder };
+type Loaded = { name: string; img: HTMLImageElement | null; by?: string; order?: PickOrder; random?: boolean };
+/** Name as drawn in the image: a dice after it when it was drawn at random. */
+const shown = (it: { name: string; random?: boolean }) => (it.random ? `${it.name} ${DICE}` : it.name);
 
 /** PNG of the step order and the results laid out like the result page: shared rows, then picks, then muted bans per team. Item images are loaded CORS-safe first; failures draw a letter tile. */
 export async function resultsImage(r: DraftResults): Promise<Blob | null> {
@@ -129,7 +136,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
     if (!images.has(image)) images.set(image, loadImage(image));
     return images.get(image)!;
   };
-  const load = (list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, order: c.order, img: await imageOf(c) })));
+  const load = (list: Choice[]): Promise<Loaded[]> => Promise.all(list.map(async (c) => ({ name: c.name, by: c.by, order: c.order, random: c.random, img: await imageOf(c) })));
   const rest = unmatched(r);
   const rows = (groups: { target: string; list: Choice[] }[]) => Promise.all(groups.map(async (g) => ({ target: g.target, list: await load(g.list) })));
   // The step order shows the same icons as the on-screen timeline, so every step icon is awaited before drawing
@@ -177,7 +184,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
     ctx.fillStyle = ACTION_COLOUR[s.action];
     ctx.fillText(`${s.index + 1} ${s.team} ${s.action.toUpperCase()}`, tx, y + 15);
     ctx.fillStyle = TEXT;
-    ctx.fillText(clip(ctx, s.label, x + cw - tx - 6), tx, y + 33);
+    ctx.fillText(clip(ctx, s.random ? `${DICE} ${s.label}` : s.label, x + cw - tx - 6), tx, y + 33);
   });
 
   /** Draws a labelled vertical list of items and returns the y below it. */
@@ -192,7 +199,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
       else placeholder(ctx, it.name, x, cy, icon);
       ctx.font = `${small ? 13 : 16}px ${FONT}`;
       ctx.fillStyle = small ? '#c98a88' : TEXT;
-      ctx.fillText(clip(ctx, it.name, width - icon - 12), x + icon + 10, cy + icon / 2);
+      ctx.fillText(clip(ctx, shown(it), width - icon - 12), x + icon + 10, cy + icon / 2);
       cy += rowH;
     }
     return cy + 8;
@@ -216,7 +223,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
       else placeholder(ctx, it.name, PAD + pad, cy, icon);
       ctx.font = `bold 20px ${FONT}`;
       ctx.fillStyle = TEXT;
-      ctx.fillText(it.name, PAD + pad + icon + 16, cy + icon / 2 - 12);
+      ctx.fillText(shown(it), PAD + pad + icon + 16, cy + icon / 2 - 12);
       ctx.font = `14px ${FONT}`;
       ctx.fillStyle = '#8b97b0';
       ctx.fillText(`picked by ${it.by ?? ''}`, PAD + pad + icon + 16, cy + icon / 2 + 14);
@@ -262,7 +269,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
       ctx.textAlign = 'center';
       ctx.font = `bold 17px ${FONT}`;
       ctx.fillStyle = TEXT;
-      ctx.fillText(clip(ctx, m.map.name, mid - 16), centre, my + mapIcon + 30);
+      ctx.fillText(clip(ctx, shown(m.map), mid - 16), centre, my + mapIcon + 30);
       ctx.font = `13px ${FONT}`;
       ctx.fillStyle = '#8b97b0';
       ctx.fillText(`picked by ${m.map.by ?? ''}`, centre, my + mapIcon + 48);
@@ -278,7 +285,7 @@ export async function resultsImage(r: DraftResults): Promise<Blob | null> {
           ctx.fillStyle = TEXT;
           ctx.textAlign = isA ? 'right' : 'left';
           const tx = isA ? ix - 12 : ix + divIcon + 12;
-          ctx.fillText(clip(ctx, it.name, sideW - pad - divIcon - 24), tx, iy + divIcon / 2 - (it.order ? 8 : 0));
+          ctx.fillText(clip(ctx, shown(it), sideW - pad - divIcon - 24), tx, iy + divIcon / 2 - (it.order ? 8 : 0));
           if (it.order) {
             drawPickOrder(ctx, it.order, tx, iy + divIcon / 2 + 12, isA);
           }

@@ -25,6 +25,20 @@ describe('match pick order labels', () => {
   });
 });
 
+describe('random marks in the results', () => {
+  it('shows the dice next to a division drawn at random', () => {
+    const s = started(makePreset([step('A', 'pick', 'maps'), step('A', 'pick', 'divisions'), step('B', 'pick', 'divisions')]));
+    applyPick(s, 'A', 'map-1', 0, false);
+    applyPick(s, 'A', 'cav', 0, true, true);
+    applyPick(s, 'B', 'gd', 0, false);
+    const root = document.createElement('div');
+    root.append(...finishedView(s, 'A'));
+    const dice = (team: string) => root.querySelectorAll(`.match-side.team-${team} .dice`).length;
+
+    expect([dice('A'), dice('B')]).toEqual([1, 0]);
+  });
+});
+
 describe('pick order label in the result image', () => {
   /** Records the canvas calls the label makes; text is 6px per character. */
   const fakeCtx = () => {
