@@ -240,6 +240,18 @@ describe('Build with AI panel', () => {
     expect([el.querySelector('.field-head')!.textContent, el.querySelector('.step-status')!.textContent]).toEqual(['Preset JSONUpload .json', expect.stringContaining('Valid')]);
   });
 
+  it('reports an uploaded file that cannot be read', async () => {
+    const el = mount();
+    const input = el.querySelector('input[type=file]') as HTMLInputElement;
+    const unreadable = { text: () => Promise.reject(new Error('locked')) } as unknown as File;
+    Object.defineProperty(input, 'files', { value: [unreadable] });
+
+    input.dispatchEvent(new Event('change'));
+    await tick();
+
+    expect(el.querySelector('.errors')?.textContent).toBe('Could not read the file');
+  });
+
   it('disables Validate until the field has text', () => {
     const el = mount();
     const button = [...el.querySelectorAll('button')].find((b) => b.textContent === 'Validate & preview') as HTMLButtonElement;

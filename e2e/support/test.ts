@@ -32,6 +32,7 @@ export const test = base.extend<Fixtures>({
     });
     await Promise.all(contexts.map((c) => c.close()));
   },
+  // oxlint-disable-next-line no-empty-pattern -- Playwright requires a destructuring pattern for fixture arguments
   reopen: async ({}, use) => {
     await use(async (page) => {
       const context = page.context();

@@ -152,7 +152,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     return e.clientY > r.top + r.height / 2;
   };
-  const overStep = (e: DragEvent, i: number) => {
+  const overStep = (e: DragEvent) => {
     if (dragFrom === null) return;
     e.preventDefault();
     const row = e.currentTarget as HTMLElement;
@@ -179,7 +179,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
         onpointerdown: (e: Event) => { (e.currentTarget as HTMLElement).draggable = !(e.target as HTMLElement).closest(NO_DRAG); },
         ondragstart: (e: DragEvent) => liftStep(e, i),
         ondragend: endDrag,
-        ondragover: (e: DragEvent) => overStep(e, i),
+        ondragover: (e: DragEvent) => overStep(e),
         ondragleave: (e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove('drop-before', 'drop-after'),
         ondrop: (e: DragEvent) => dropStep(e, i),
       },

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodePreset, encodePreset } from '../src/builder/share';
 import { newPreset } from '../src/builder/edit';
-import { builtinPresets } from '../src/warno/preset';
 
 describe('share link codec', () => {
   it('round-trips a preset', async () => {

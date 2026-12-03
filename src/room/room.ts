@@ -23,10 +23,10 @@ export function saveFailure(e: unknown): string {
 /** Transport port. The Firestore adapter implements it; tests use an in-memory one. */
 export interface DraftStore {
   /** Writes `doc` only if the draft does not exist yet. */
-  create(id: string, doc: DraftDoc): Promise<void>;
-  subscribe(id: string, onDoc: (doc: DraftDoc | null) => void, onError: (e: unknown) => void): () => void;
+  create: (id: string, doc: DraftDoc) => Promise<void>;
+  subscribe: (id: string, onDoc: (doc: DraftDoc | null) => void, onError: (e: unknown) => void) => () => void;
   /** Reads, applies `change` and writes atomically. Returning null from `change` skips the write. */
-  transact(id: string, change: (current: DraftDoc | null) => DraftDoc | null): Promise<void>;
+  transact: (id: string, change: (current: DraftDoc | null) => DraftDoc | null) => Promise<void>;
 }
 
 export type Role = Team | 'spec';
@@ -36,9 +36,9 @@ export interface RoomDeps {
   roomId: string;
   preset: Preset;
   uid: string;
-  now(): number;
+  now: () => number;
   /** Waits between retries; defaults to a real timer. */
-  sleep?(ms: number): Promise<void>;
+  sleep?: (ms: number) => Promise<void>;
   /** Keeps this browser's secret blind picks until they are revealed; defaults to localStorage. */
   secrets?: Pick<Storage, 'getItem' | 'setItem'>;
 }
@@ -290,7 +290,7 @@ export class Room {
       this.ticking = true;
       try {
         const record = await this.recorder(itemId, true);
-        this.say(await this.mutate((st, now) => (st.deadline === null || now < st.deadline ? 'not due' : record(st, turn.team, now))));
+        await this.say(await this.mutate((st, now) => (st.deadline === null || now < st.deadline ? 'not due' : record(st, turn.team, now))));
       } finally {
         this.ticking = false;
       }

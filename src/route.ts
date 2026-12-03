@@ -1,4 +1,3 @@
-import type { Team } from './model';
 
 export type Route =
   | { kind: 'builder'; code: string }
