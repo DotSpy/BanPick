@@ -240,8 +240,8 @@ describe('step rules', () => {
     expect(errorPaths((p) => (p.steps[1].blind = true))).toContain('steps[1].blind');
   });
 
-  it.each(['global', 'exclusive', undefined])('blind needs a shared pool, not %s', (scope) => {
-    expect(errorPaths((p) => (p.pools.maps.scope = scope))).toContain('steps[2].blind');
+  it.each(['global', 'exclusive', undefined])('blind is allowed on a %s pool', (scope) => {
+    expect(errorPaths((p) => (p.pools.maps.scope = scope))).not.toContain('steps[2].blind');
   });
 
   it('reveal needs blind', () => {

@@ -177,3 +177,40 @@ describe('secret blind picks', () => {
     expect(verifyState(s)).toMatch(/Entry 1 is illegal/);
   });
 });
+
+describe('blind picks on an exclusive pool', () => {
+  /** A picks a division in secret (revealed after step 0), B picks, A bans, B picks again. */
+  const exclusive = () => {
+    const p = makePreset([step('A', 'pick', 'divisions', { blind: true, reveal: 0 }), step('B', 'pick', 'divisions'), step('A', 'ban', 'divisions'), step('B', 'pick', 'divisions')]);
+    p.pools.divisions.scope = 'exclusive';
+    return started(p);
+  };
+  const reveal = (s: DraftState, itemId: string, at: number) => (s.reveals = [{ entry: 0, itemId, salt: 'salt', at }]);
+
+  it('lets the opponent pick the same item while it is hidden', () => {
+    const s = exclusive();
+    applyCommit(s, 'A', 'c1', 0, false);
+
+    expect(applyPick(s, 'B', 'cav', 0, false)).toBeNull();
+  });
+
+  it('keeps that mirror pick legal after the reveal', () => {
+    const s = exclusive();
+    applyCommit(s, 'A', 'c1', 0, false);
+    applyPick(s, 'B', 'cav', 0, false);
+
+    reveal(s, 'cav', 2);
+
+    expect(verifyState(s)).toBeNull();
+  });
+
+  it('stops the opponent picking it once it is revealed', () => {
+    const s = exclusive();
+    applyCommit(s, 'A', 'c1', 0, false);
+    reveal(s, 'cav', 1);
+    applyPick(s, 'B', 'gd', 0, false);
+    applyPick(s, 'A', 'tank', 0, false);
+
+    expect(applyPick(s, 'B', 'cav', 0, false)).not.toBeNull();
+  });
+});
