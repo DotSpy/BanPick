@@ -10,3 +10,5 @@ ui-debug.log
 emu.*.log
 vite.*.log
 firebase-debug.log
+test-results/
+playwright-report/

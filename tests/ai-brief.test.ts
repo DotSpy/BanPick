@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { aiPanel, errorLine } from '../src/ai-panel';
+import { aiPanel } from '../src/ai-panel';
 import { buildAiBrief, fieldNotes, fullExample, minimalExample, warnoSection } from '../src/ai-brief';
 import { bundledCatalog, catalogFromPaths, type WarnoCatalog } from '../src/warno/catalog';
 import { itemSchema, poolSchema, presetSchema, stepSchema, taggingSchema, validatePreset } from '../src/schema';
@@ -175,7 +175,17 @@ describe('Build with AI panel', () => {
 
     paste(el, JSON.stringify({ ...minimalExample, steps: [{ team: 'A', action: 'pick', pool: 'nope', count: 1 }] }));
 
-    expect(el.querySelector('.errors')!.textContent).toContain('steps[0].pool: unknown pool "nope"');
+    expect(el.querySelector('.errors')!.textContent).toContain('steps[0].pool, line 1: unknown pool "nope"');
+  });
+
+  it('counts error lines in the box when blank lines come before the JSON', () => {
+    const el = mount();
+
+    paste(el, `\n\n${JSON.stringify({ ...minimalExample, steps: [{ team: 'A', action: 'pick', pool: 'nope', count: 1 }] })}`);
+
+    const box = el.querySelector('textarea') as HTMLTextAreaElement;
+    const line = box.value.split('\n').findIndex((l) => l.includes('"nope"')) + 1;
+    expect(el.querySelector('.errors')!.textContent).toContain(`steps[0].pool, line ${line}:`);
   });
 
   it('reports broken JSON', () => {
@@ -247,9 +257,5 @@ describe('Build with AI panel', () => {
 
   it('shows the brief on request', () => {
     expect(mount().querySelector('details.brief pre')!.textContent).toBe(buildAiBrief());
-  });
-
-  it('puts a line number on a syntax error', () => {
-    expect(errorLine('{\n"a": x', 'Unexpected token at position 7')).toBe(2);
   });
 });

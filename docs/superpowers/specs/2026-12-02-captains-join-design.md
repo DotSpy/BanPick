@@ -12,7 +12,8 @@ by the coin flip, and only then are seats A and B assigned.
 
 - A name is required to join as captain. Spectators can still watch without one.
 - Each visitor chooses **Join as captain** or **Watch**. Captain is offered only while fewer than two captains have
-  joined; a watcher stays a watcher, even when a captain slot frees up later.
+  joined. A watcher is never made a captain automatically, but in the lobby can press **Join instead** to get the
+  join form back and join while a captain slot is free.
 - With two captains in, the lobby offers **🪙 Flip a coin** and **Pick sides**.
 - **Pick sides:** either captain clicks "I'll play Team A" or "I'll play Team B". The other gets the remaining side.
 - After sides were picked by hand, either captain may still propose a coin flip until both are ready. The flip result

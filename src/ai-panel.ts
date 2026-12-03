@@ -8,14 +8,6 @@ import { loadCatalog, type WarnoCatalog } from './warno/catalog';
 const STUB = '{ "name": "My draft", "pools": { ... }, "steps": [ ... ] }';
 const COPIED_MS = 2000;
 
-/** Line of a JSON syntax error, when the engine's message names a position or a line. */
-export function errorLine(text: string, message: string): number | null {
-  const line = /line (\d+)/.exec(message);
-  if (line) return Number(line[1]);
-  const pos = /position (\d+)/.exec(message);
-  return pos ? text.slice(0, Number(pos[1])).split('\n').length : null;
-}
-
 const step = (n: number, title: string, ...body: (Node | string)[]) =>
   h('li', { className: 'ai-step' }, h('span', { className: 'ai-step-n', textContent: String(n) }), h('strong', { textContent: title }), ...body);
 
@@ -80,7 +72,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
   const validate = btn('Validate & preview', () => {
     // Error lines are counted in the box, so it must hold exactly the text that was parsed
     const json = extractJson(box.value);
-    if (json !== box.value.trim()) box.value = json;
+    if (json !== box.value) box.value = json;
     const r = parsePresetJson(box.value);
     stepStatus.textContent = r.ok ? `\u2713 Valid \u2014 2 teams, ${r.preset.steps.length} steps` : '';
     if (r.ok) {
@@ -91,8 +83,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
     } else {
       result.replaceChildren(
         h('ul', { className: 'errors' }, ...r.errors.map((e) => {
-          const line = errorLine(box.value, e.message);
-          const where = [e.path, line ? `line ${line}` : ''].filter(Boolean).join(', ');
+          const where = [e.path, e.line ? `line ${e.line}` : ''].filter(Boolean).join(', ');
           return h('li', { textContent: where ? `${where}: ${e.message}` : e.message });
         })),
       );

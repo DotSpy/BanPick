@@ -8,7 +8,7 @@ import { linksPanel } from '../links';
 import { presetHash, type Link } from '../route';
 import { stepWarnings } from './check';
 import { orderLane } from './order';
-import { decodePreset, encodePreset } from './share';
+import { encodePreset } from './share';
 import { poolSummary, stepSummary } from './summary';
 
 export type SaveResult = { ok: true; links: Link[]; presetId: string } | { ok: false; error: string };
@@ -448,12 +448,4 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
       update(next);
     },
   };
-}
-
-/** Loads a preset from a "#<code>" URL hash, or undefined when the hash is empty or invalid. */
-export async function presetFromHash(hash: string): Promise<Preset | undefined> {
-  const code = hash.replace(/^#/, '');
-  if (!code) return undefined;
-  const r = await decodePreset(code);
-  return r.ok ? r.preset : undefined;
 }

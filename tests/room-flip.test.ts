@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { flipWinner } from '../src/flip';
-import { memoryStorage, Room, type DraftStore } from '../src/room/room';
-import { memoryDraftStore } from './memory-store';
+import { memoryStorage, Room } from '../src/room/room';
+import { memoryDraftStore, refusingStore } from './memory-store';
 import { makePreset, step } from './fixtures';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -14,10 +14,7 @@ async function setup() {
   const clock = { now: 1000 };
   const secrets = { ua: memoryStorage(), ub: memoryStorage() };
   const down = { ua: false, ub: false };
-  const storeFor = (uid: Uid): DraftStore => ({
-    ...store,
-    transact: (id, change) => (down[uid] ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)),
-  });
+  const storeFor = (uid: Uid) => refusingStore(store, () => down[uid]);
   const open = async (uid: Uid) => {
     const room = new Room({ store: storeFor(uid), roomId: 'r', preset, uid, now: () => clock.now, secrets: secrets[uid], sleep: async () => {} });
     await room.open();

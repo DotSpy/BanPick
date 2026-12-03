@@ -27,3 +27,9 @@ export function memoryDraftStore() {
   };
   return { store, docs };
 }
+
+/** Wraps `store` so writes fail with `permission-denied` while `refuse()` is true, as the rules refuse them. */
+export const refusingStore = (store: DraftStore, refuse: () => boolean): DraftStore => ({
+  ...store,
+  transact: (id, change) => (refuse() ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)),
+});

@@ -7,7 +7,7 @@ import type { Preset, Team, Turn } from '../model';
 import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
-import { isCaptain, joinCaptain, leaveCaptain, pickSide, renameCaptain, seatOf } from '../captains';
+import { isCaptain, joinCaptain, leaveCaptain, pickSide, renameCaptain, seatOf, SIDES_SETTLED } from '../captains';
 import { acceptFlip, awaitingReveal, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit, type Flip } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
@@ -122,8 +122,12 @@ export class Room {
   leave() {
     return this.mutateAndEmit((s) => leaveCaptain(s, this.d.uid));
   }
-  pickSide(side: Team) {
-    return this.mutateAndEmit((s) => pickSide(s, this.d.uid, side));
+  async pickSide(side: Team) {
+    // Sides settled while this click was on its way mean the other captain clicked first, which is no error
+    const sawOpen = !this.state?.teams.A.owner && !this.state?.teams.B.owner;
+    const notice = await this.mutate((s) => pickSide(s, this.d.uid, side), true);
+    this.notice = sawOpen && notice === SIDES_SETTLED ? null : notice;
+    this.emit();
   }
   async act(itemId: string) {
     const record = await this.recorder(itemId, false);
@@ -338,8 +342,11 @@ export class Room {
     this.emit();
   }
 
-  /** Runs `change` on the stored state in a transaction. Returns the refusal, or null when applied. */
-  private async mutate(change: (s: DraftState, now: number) => string | null): Promise<string | null> {
+  /**
+   * Runs `change` on the stored state in a transaction. Returns the refusal, or null when applied.
+   * `retryDenied` runs it once more on fresh state after the rules refuse a write based on a stale read.
+   */
+  private async mutate(change: (s: DraftState, now: number) => string | null, retryDenied = false): Promise<string | null> {
     let refusal: string | null = null;
     try {
       await withRetry(
@@ -363,6 +370,7 @@ export class Room {
         this.wait,
       );
     } catch (e) {
+      if (retryDenied && (e as { code?: string } | null)?.code === 'permission-denied') return this.mutate(change);
       return saveFailure(e);
     }
     return refusal;

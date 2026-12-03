@@ -118,6 +118,7 @@ npm install
 npm test        # vitest (unit and view tests, no Java needed)
 npm run build   # production build (vite build)
 npm run test:rules  # Firestore rules against the emulator (needs a HotSpot JDK 21+)
+npm run test:e2e  # Playwright against the emulators on their own ports (needs a HotSpot JDK 21+)
 npx tsc --noEmit
 npm run dev     # app with Firestore and Auth emulators (needs a HotSpot JDK 21+)
 npm run dev:vite  # Vite only, no Firebase (uses .env.local if present)

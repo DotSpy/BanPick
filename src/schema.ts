@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { lineFinder, syntaxErrorLine } from './json-line';
 import type { Preset } from './model';
 
 const team = z.enum(['A', 'B']);
@@ -136,6 +137,8 @@ export const presetSchema = z
 export interface ValidationError {
   path: string;
   message: string;
+  /** Line in the parsed JSON text, from `parsePresetJson` only. */
+  line?: number;
 }
 
 export type ValidationResult = { ok: true; preset: Preset } | { ok: false; errors: ValidationError[] };
@@ -164,11 +167,16 @@ export function extractJson(text: string): string {
 
 /** Parse JSON text, reporting syntax errors the same way as validation errors. Text around the JSON, such as a code fence or a sentence from the AI, is ignored. */
 export function parsePresetJson(text: string): ValidationResult {
+  const json = extractJson(text);
   let data: unknown;
   try {
-    data = JSON.parse(extractJson(text));
+    data = JSON.parse(json);
   } catch (e) {
-    return { ok: false, errors: [{ path: '', message: `invalid JSON: ${(e as Error).message}` }] };
+    const line = syntaxErrorLine(json);
+    return { ok: false, errors: [{ path: '', message: `invalid JSON: ${(e as Error).message}`, ...(line ? { line } : {}) }] };
   }
-  return validatePreset(data);
+  const r = validatePreset(data);
+  if (r.ok) return r;
+  const lineOf = lineFinder(json);
+  return { ok: false, errors: r.errors.map((e) => (lineOf && e.path ? { ...e, line: lineOf(e.path) } : e)) };
 }

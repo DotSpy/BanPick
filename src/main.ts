@@ -1,6 +1,7 @@
 import './styles.css';
 import { newPreset } from './builder/edit';
-import { mountBuilder, presetFromHash, type SaveResult } from './builder/view';
+import { decodePreset } from './builder/share';
+import { mountBuilder, type SaveResult } from './builder/view';
 import { mountLauncher } from './launcher';
 import { h } from './dom';
 import { themeToggle } from './theme';
@@ -42,7 +43,10 @@ async function openRoom(roomId: string, presetRef: string) {
 }
 
 async function openBuilder(code: string) {
-  mountEditor(await presetFromHash(code), null);
+  if (!code) return mountEditor(undefined, null);
+  const r = await decodePreset(code);
+  if (!r.ok) return show('This preset link is damaged. Ask for the link again, or start a new preset.');
+  mountEditor(r.preset, null);
 }
 
 async function openSavedPreset(presetId: string) {
