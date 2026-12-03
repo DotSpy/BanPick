@@ -24,6 +24,23 @@ test('a blind pick is hidden until the end', async ({ page, player }) => {
   }
 });
 
+test('Review Focus 1: a blind picker reloading before the reveal keeps the pick', async ({ page, player, reopen }) => {
+  const { alice, bob } = await draftRoom(page, player, 'blindEnd');
+  await act(alice, 'H 1');
+  await expect(turn(bob)).toHaveText('Bob to pick heroes');
+  const back = await reopen(alice);
+  await expect(await history(back)).toHaveText(['Alice: pick H 1']);
+  await expect(tile(back, 'H 1').locator('.pick-badge')).toHaveText('YOUR PICK');
+  await expect(await history(bob)).toHaveText(['Alice: pick (hidden)']);
+  await act(bob, 'H 2');
+  await act(back, 'H 3');
+  for (const p of [back, bob]) {
+    await expect(finished(p)).toBeVisible();
+    await expect(results(p, 'A')).toContainText('H 1');
+    await expect(await history(p)).toHaveText(['Alice: pick H 1', 'Bob: pick H 2', 'Alice: ban H 3']);
+  }
+});
+
 test('reveal at a step', async ({ page, player }) => {
   const { alice, bob, sam } = await draftRoom(page, player, 'blindStep');
   await act(alice, 'H 2');

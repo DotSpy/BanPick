@@ -20,6 +20,21 @@ async function setup() {
   return { open, docs, preset, store };
 }
 
+/** Holds back snapshots while paused, so this browser still shows the state from before; `resume` delivers the latest. */
+function lagging(store: DraftStore) {
+  let paused = false;
+  const held: { deliver?: () => void } = {};
+  const via: DraftStore = {
+    ...store,
+    subscribe: (id, onDoc, onError) =>
+      store.subscribe(id, (d) => {
+        held.deliver = () => onDoc(d);
+        if (!paused) held.deliver();
+      }, onError),
+  };
+  return { via, pause: () => (paused = true), resume: () => ((paused = false), held.deliver?.()) };
+}
+
 /** Refuses the next `gate.denials` writes, as the rules do for a write based on a stale read. */
 const refusing = (store: DraftStore, gate: { denials: number }) => refusingStore(store, () => gate.denials-- > 0);
 
@@ -43,17 +58,34 @@ describe('captains in a room', () => {
     const { open, store } = await setup();
     const a = await open('ua');
     const gate = { denials: 0 };
-    const b = await open('ub', refusing(store, gate));
+    const view = lagging(refusing(store, gate));
+    const b = await open('ub', view.via);
     await a.joinCaptain('Alice');
     await b.joinCaptain('Bob');
+    view.pause();
     await a.pickSide('A');
     gate.denials = 1;
 
     await b.pickSide('A');
-    await settle();
+    view.resume();
 
     expect(b.notice).toBeNull();
     expect(b.role).toBe('B');
+  });
+
+  it('says nothing when the other side pick landed before this one was read', async () => {
+    const { open, store } = await setup();
+    const a = await open('ua');
+    const view = lagging(store);
+    const b = await open('ub', view.via);
+    await a.joinCaptain('Alice');
+    await b.joinCaptain('Bob');
+    view.pause();
+    await a.pickSide('A');
+
+    await b.pickSide('A');
+
+    expect(b.notice).toBeNull();
   });
 
   it('says why a side pick does nothing once sides were settled earlier', async () => {

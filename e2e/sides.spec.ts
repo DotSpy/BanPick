@@ -55,6 +55,16 @@ test('Ready only after sides are settled; Not ready undoes', async ({ page, play
 
 test('Review Focus 2: simultaneous hand pick', async ({ page, player }) => {
   const { alice, bob, sam } = await lobby(page, player);
+  // A notice may render only after the losing write's retry, and the next action clears it, so record every one shown
+  for (const p of [alice, bob]) {
+    await p.evaluate(() => {
+      const w = window as unknown as { notices: string[] };
+      w.notices = [];
+      new MutationObserver(() => {
+        for (const n of document.querySelectorAll('.notice, .integrity')) w.notices.push(n.textContent ?? '');
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+  }
   await Promise.all([pickSide(alice, 'A'), pickSide(bob, 'A')]);
 
   await expect(seat(alice, 'A')).toContainText(/Alice|Bob/);
@@ -65,7 +75,13 @@ test('Review Focus 2: simultaneous hand pick', async ({ page, player }) => {
     await expect(seat(p, 'B').locator('.seat-status')).toHaveText(teamB);
     await expect(p.getByText(`Sides picked: ${teamA} is Team A, ${teamB} is Team B`)).toBeVisible();
   }
-  for (const p of [alice, bob]) await expect(p.locator('.notice, .integrity')).toHaveText([]);
+  const [first, second] = teamA === 'Alice' ? [alice, bob] : [bob, alice];
+  await ready(first);
+  await ready(second);
+  for (const p of [alice, bob]) {
+    await expect(turn(p)).toBeVisible();
+    expect(await p.evaluate(() => (window as unknown as { notices: string[] }).notices)).toEqual([]);
+  }
 });
 
 test('coin flip end to end', async ({ page, player }) => {
@@ -205,6 +221,19 @@ test("forfeit when the proposer's coin never arrives", async ({ page, player }) 
     await expect(flipResult(p)).toHaveText("Alice's coin didn't arrive · Bob wins the flip · chose Team A");
     await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Bob');
   }
+});
+
+test('Review Focus 1: the proposer reloading after the accept still reveals the coin', async ({ page, player, reopen }) => {
+  const { alice, bob, sam } = await lobby(page, player);
+  await button(alice, /Flip a coin/).click();
+  await expect(bob.getByText('Alice proposes a coin flip for sides')).toBeVisible();
+  // Offline, Alice's browser cannot reveal before the reload, so the reloaded page must do it from its stored secret
+  await alice.context().setOffline(true);
+  await button(bob, 'Accept').click();
+  await expect(bob.getByText(/^Waiting for Alice's coin/)).toBeVisible();
+  await alice.context().setOffline(false);
+  const back = await reopen(alice);
+  for (const p of [back, bob, sam]) await expect(flipResult(p)).toHaveText(/^🪙 (Alice|Bob) won the flip$/);
 });
 
 test('leaving before acceptance clears the flip; after acceptance it stays', async ({ page, player }) => {
