@@ -63,54 +63,56 @@ test("the timeout is committed when only the opponent's browser is open", async 
   await expect(turn(bob)).toHaveText('Bob to pick heroes');
 });
 
-test('pause N seconds before a step', async ({ page, player }) => {
-  const { alice, bob, all } = await draftRoom(page, player, 'paused');
-  await act(alice, 'H 1');
-  for (const p of all) {
-    await expect(turn(p)).toHaveText('Paused');
-    await expect(p.locator('.items button:not([disabled])')).toHaveCount(0);
-  }
-  for (const p of all) await expect(turn(p)).toHaveText('Bob to ban heroes', { timeout: 5000 });
-  await expect(bob.locator('.items button:not([disabled])')).not.toHaveCount(0);
-});
+for (const key of ['paused', 'pauseStep'] as const) {
+  test(`pause N seconds before a step (${key})`, async ({ page, player }) => {
+    const { alice, bob, all } = await draftRoom(page, player, key);
+    await act(alice, 'H 1');
+    for (const p of all) {
+      await expect(turn(p)).toHaveText('Paused');
+      await expect(p.locator('.items button:not([disabled])')).toHaveCount(0);
+    }
+    for (const p of all) await expect(turn(p)).toHaveText('Bob to ban heroes', { timeout: 5000 });
+    await expect(bob.locator('.items button:not([disabled])')).not.toHaveCount(0);
+  });
 
-test('pause ready waits for both captains', async ({ page, player }) => {
-  const { alice, bob, sam, all } = await draftRoom(page, player, 'paused');
-  await act(alice, 'H 1');
-  await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
-  await act(bob, 'H 2');
-  for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
-  for (const p of [alice, bob]) {
-    await expect(confirmRow(p, 'A')).toHaveText('Waiting');
-    await expect(confirmRow(p, 'B')).toHaveText('Waiting');
-  }
-  await expect(sam.getByRole('list', { name: 'Confirmations' })).toHaveCount(0);
-  await expect(confirmButton(sam)).toHaveCount(0);
-  await confirmButton(alice).click();
-  for (const p of [alice, bob]) await expect(confirmRow(p, 'A')).toHaveText('Confirmed');
-  await expect(confirmRow(bob, 'B')).toHaveText('Waiting');
-  await expect(confirmButton(alice)).toHaveCount(0);
-  for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
-  await confirmButton(bob).click();
-  for (const p of all) await expect(turn(p)).toHaveText('Alice to pick heroes');
-});
-
-test('pauses between asks for confirmation after every pick', async ({ page, player }) => {
-  const { alice, bob, all } = await draftRoom(page, player, 'paused');
-  const passGate = async (next: string) => {
+  test(`pause ready waits for both captains (${key})`, async ({ page, player }) => {
+    const { alice, bob, sam, all } = await draftRoom(page, player, key);
+    await act(alice, 'H 1');
+    await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
+    await act(bob, 'H 2');
     for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
+    for (const p of [alice, bob]) {
+      await expect(confirmRow(p, 'A')).toHaveText('Waiting');
+      await expect(confirmRow(p, 'B')).toHaveText('Waiting');
+    }
+    await expect(sam.getByRole('list', { name: 'Confirmations' })).toHaveCount(0);
+    await expect(confirmButton(sam)).toHaveCount(0);
     await confirmButton(alice).click();
+    for (const p of [alice, bob]) await expect(confirmRow(p, 'A')).toHaveText('Confirmed');
+    await expect(confirmRow(bob, 'B')).toHaveText('Waiting');
+    await expect(confirmButton(alice)).toHaveCount(0);
+    for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
     await confirmButton(bob).click();
-    for (const p of all) await expect(turn(p)).toHaveText(next);
-  };
-  await act(alice, 'H 1');
-  await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
-  await act(bob, 'H 2');
-  await passGate('Alice to pick heroes');
-  await act(alice, 'H 3');
-  await passGate('Bob to pick heroes');
-  await act(bob, 'H 4');
-  await passGate('Alice to pick heroes');
-  await act(alice, 'H 5');
-  for (const p of all) await expect(finished(p)).toBeVisible();
-});
+    for (const p of all) await expect(turn(p)).toHaveText('Alice to pick heroes');
+  });
+
+  test(`pauses between asks for confirmation after every pick (${key})`, async ({ page, player }) => {
+    const { alice, bob, all } = await draftRoom(page, player, key);
+    const passGate = async (next: string) => {
+      for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
+      await confirmButton(alice).click();
+      await confirmButton(bob).click();
+      for (const p of all) await expect(turn(p)).toHaveText(next);
+    };
+    await act(alice, 'H 1');
+    await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
+    await act(bob, 'H 2');
+    await passGate('Alice to pick heroes');
+    await act(alice, 'H 3');
+    await passGate('Bob to pick heroes');
+    await act(bob, 'H 4');
+    await passGate('Alice to pick heroes');
+    await act(alice, 'H 5');
+    for (const p of all) await expect(finished(p)).toBeVisible();
+  });
+}

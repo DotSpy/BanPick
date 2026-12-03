@@ -28,6 +28,7 @@ export type PresetKey =
   | 'sides'
   | 'timed'
   | 'paused'
+  | 'pauseStep'
   | 'blindEnd'
   | 'blindStep'
   | 'blindLast';
@@ -93,6 +94,20 @@ export const presets: Record<PresetKey, Preset> = {
       step('A', 'ban', { pool: 'heroes' }),
       step('B', 'ban', { pool: 'heroes', pause: 2 }),
       step('A', 'pick', { pool: 'heroes', pause: 'ready' }),
+      step('B', 'pick', { pool: 'heroes' }),
+      step('A', 'pick', { pool: 'heroes' }),
+    ],
+    { pauses: { between: true } },
+  ),
+  pauseStep: make(
+    'pauseStep',
+    { heroes: { items: items('h', 6), scope: 'global' } },
+    [
+      step('A', 'ban', { pool: 'heroes' }),
+      { action: 'pause', timer: 2 },
+      step('B', 'ban', { pool: 'heroes' }),
+      { action: 'pause' },
+      step('A', 'pick', { pool: 'heroes' }),
       step('B', 'pick', { pool: 'heroes' }),
       step('A', 'pick', { pool: 'heroes' }),
     ],
