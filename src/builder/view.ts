@@ -115,14 +115,15 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   };
 
   const stepEdit = (s: Step, i: number) => {
-    if (isPause(s)) return h('div', { className: 'step-edit' });
+    const patch = (p: E.StepPatch) => update(E.updateStep(preset, i, p));
+    const action = field('Action', select(`Step ${i + 1} action`, s.action, ['ban', 'pick', 'choose', 'pause'], (v) => patch({ action: v as Step['action'] })));
+    if (isPause(s)) return h('div', { className: 'step-edit' }, action, field('Timer (s)', numberInput(`Step ${i + 1} timer in seconds (0 = until both confirm)`, s.timer ?? 0, 0, (v) => patch({ timer: v }))));
     const poolNames = Object.keys(preset.pools);
-    const patch = (p: Partial<PlayStep>) => update(E.updateStep(preset, i, p));
     const toggle = (label: string, checked: boolean, key: 'blind' | 'random', aria?: string) =>
       h('label', { className: 'mini' }, label, h('input', { type: 'checkbox', checked, ...(aria ? { ariaLabel: aria } : {}), onchange: (e: Event) => { const c = (e.target as HTMLInputElement).checked; later(() => patch({ [key]: c })); } }));
     return h('div', { className: 'step-edit' },
       field('Team', select(`Step ${i + 1} team`, s.team, TEAMS, (v) => patch({ team: v as PlayStep['team'] }))),
-      field('Action', select(`Step ${i + 1} action`, s.action, ['ban', 'pick', 'choose'], (v) => patch({ action: v as PlayStep['action'] }))),
+      action,
       s.action === 'choose' ? '' : field('Pool', select(`Step ${i + 1} pool`, s.pool ?? poolNames[0], poolNames, (v) => patch({ pool: v }))),
       field('Count', numberInput(`Step ${i + 1} count`, s.count ?? 1, 1, (v) => patch({ count: v }))),
       field('Timer (s)', numberInput(`Step ${i + 1} timer in seconds (0 = no timer)`, s.timer ?? 0, 0, (v) => patch({ timer: v }))),
@@ -419,7 +420,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
           h('h3', {}, 'General'),
           general(),
           h('h3', {}, 'Steps'),
-          h('p', { className: 'hint', textContent: 'Click a step to edit it: team, action, pool, count, timer in seconds (0 = no timer) and random. Blind applies to picks only.' }),
+          h('p', { className: 'hint', textContent: 'Click a step to edit it: team, action, pool, count, timer in seconds (0 = no timer) and random. Blind applies to picks only. Pause waits before the next step: timer 0 until both captains confirm, or that many seconds.' }),
           quickFill(),
           h('ol', { className: 'steps' }, ...preset.steps.map((s, i) => stepRow(s, i, warnings))),
           btn('Add step', () => stepOp(E.addStep(preset)), { className: 'secondary' }),

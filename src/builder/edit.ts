@@ -160,9 +160,20 @@ export function addStep(p: Preset, team: Team = 'A'): Preset {
   return edit(p, (c) => void c.steps.push({ team, action: 'ban', pool, count: 1 }));
 }
 
-export function updateStep(p: Preset, index: number, patch: Partial<PlayStep>): Preset {
+export type StepPatch = Partial<Omit<PlayStep, 'action'>> & { action?: Step['action'] };
+
+/** A pause keeps only its timer; a pause turned into another action starts as Team A on the first pool. */
+export function updateStep(p: Preset, index: number, patch: StepPatch): Preset {
   return edit(p, (c) => {
-    const s = Object.assign(c.steps[index] as PlayStep, patch);
+    const old = c.steps[index];
+    const action = patch.action ?? old.action;
+    const timer = patch.timer ?? old.timer;
+    if (action === 'pause') {
+      c.steps[index] = { action, ...(timer ? { timer } : {}) };
+      return;
+    }
+    const base: PlayStep = isPause(old) ? { team: 'A', action, pool: Object.keys(c.pools)[0], count: 1, timer } : old;
+    const s = (c.steps[index] = Object.assign(base, patch, { action }));
     if (s.action === 'choose') {
       s.tag = c.tagging.tag;
       s.count = 1;
