@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentTurn, type DraftState } from '../src/draft';
-import type { Team } from '../src/model';
+import { currentTurn } from '../src/draft';
 import { draftResults } from '../src/results';
 import { visibleHistory } from '../src/rules';
 import { freeSeat } from '../src/room/claim';

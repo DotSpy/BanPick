@@ -71,6 +71,7 @@ test('a pick whose picker never comes back stays not revealed', async ({ page, p
   await expect(turn(alice)).toHaveText('Alice to pick heroes (blind)');
   // The picker's browser reveals as soon as the draft ends, so dropping its secret stands in for never coming back
   await alice.evaluate(() => {
+    // oxlint-disable-next-line typescript/unbound-method -- Called with the stubbed storage as this
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key: string, value: string) {
       if (!key.startsWith('banpick-blind:')) set.call(this, key, value);

@@ -180,7 +180,7 @@ test('Review Focus 3: a spectator who opens the room mid-draft sees the current 
   await expect(await history(late)).toHaveText(['Alice: ban H 1', 'Bob: ban H 2']);
 });
 
-test('Review Focus 5: unreachable images fall back to names', async ({ page, player }) => {
+test('Review Focus 5: unreachable images fall back to names', async ({ player }) => {
   // The launcher's "Captains Mode" has no images; the WARNO presets are the ones with https icons.
   const [alice, bob] = [await player(), await player()];
   await startDraft(alice, bob, roomUrl('builtin-1v1'));

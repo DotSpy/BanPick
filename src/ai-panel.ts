@@ -95,15 +95,22 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
 
   const load = async (file: File | undefined) => {
     if (!file) return;
-    box.value = await file.text();
+    try {
+      box.value = await file.text();
+    } catch {
+      result.replaceChildren(h('ul', { className: 'errors' }, h('li', { textContent: 'Could not read the file' })));
+      return;
+    }
+    result.replaceChildren();
+    stepStatus.textContent = '';
     sync();
   };
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, ariaLabel: 'Upload .json' }) as HTMLInputElement;
-  fileInput.addEventListener('change', () => load(fileInput.files?.[0]));
+  fileInput.addEventListener('change', () => void load(fileInput.files?.[0]));
   box.addEventListener('dragover', (e) => e.preventDefault());
   box.addEventListener('drop', (e) => {
     e.preventDefault();
-    load(e.dataTransfer?.files[0]);
+    void load(e.dataTransfer?.files[0]);
   });
   const upload = btn('Upload .json', () => fileInput.click(), { className: 'secondary small' });
   const LINKS: [string, string][] = [['ChatGPT', 'https://chatgpt.com/'], ['Claude', 'https://claude.ai/'], ['Gemini', 'https://gemini.google.com/'], ['DeepSeek', 'https://chat.deepseek.com/']];

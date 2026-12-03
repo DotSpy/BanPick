@@ -89,6 +89,6 @@ describe('randomAvailable', () => {
 
     const picks = new Set(Array.from({ length: 50 }, () => randomAvailable(s)));
 
-    expect([...picks].sort()).toEqual(['map-2', 'map-3']);
+    expect(picks).toEqual(new Set(['map-2', 'map-3']));
   });
 });

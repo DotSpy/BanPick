@@ -70,7 +70,7 @@ export function warnoPreset(def: WarnoPresetDef): Preset {
   const usesSides = steps.some((s) => s.action === 'choose');
   const mapIds = new Set((def.pool ?? '').split(',').flatMap((p) => mapIdsOfPool(p.trim())));
   // Without a side step there is nothing to restrict by.
-  const finalSteps = usesSides ? steps : steps.map(({ restrict, ...s }) => s);
+  const finalSteps = usesSides ? steps : steps.map(({ restrict: _restrict, ...s }) => s);
   return {
     version: 1,
     name: def.name,
