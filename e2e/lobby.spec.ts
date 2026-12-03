@@ -49,8 +49,13 @@ test('a watcher and a free captain slot', async ({ page, player }) => {
   await join(alice, url, 'Alice');
   await watch(carol, url);
 
-  await expect(carol.getByRole('button', { name: 'Join instead' })).toHaveCount(0);
   await expect(joinButton(carol)).toHaveCount(0);
+  await expect(heading(alice, 'Carol')).toHaveCount(0);
+  await carol.getByRole('button', { name: 'Join instead' }).click();
+  await nameField(carol).fill('Carol');
+  await joinButton(carol).click();
+  await expect(heading(carol, 'Carol (you)')).toBeVisible();
+  await expect(heading(alice, 'Carol')).toBeVisible();
 });
 
 test("reload keeps a captain's place", async ({ page, player, reopen }) => {
