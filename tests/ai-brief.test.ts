@@ -175,7 +175,7 @@ describe('Build with AI panel', () => {
 
     paste(el, JSON.stringify({ ...minimalExample, steps: [{ team: 'A', action: 'pick', pool: 'nope', count: 1 }] }));
 
-    expect(el.querySelector('.errors')!.textContent).toContain('steps[0].pool: unknown pool "nope"');
+    expect(el.querySelector('.errors')!.textContent).toContain('steps[0].pool, line 1: unknown pool "nope"');
   });
 
   it('reports broken JSON', () => {
@@ -250,6 +250,10 @@ describe('Build with AI panel', () => {
   });
 
   it('puts a line number on a syntax error', () => {
-    expect(errorLine('{\n"a": x', 'Unexpected token at position 7')).toBe(2);
+    expect(errorLine('{\n"a": x', { path: '', message: 'invalid JSON: Unexpected token' })).toBe(2);
+  });
+
+  it('puts a line number on a schema error', () => {
+    expect(errorLine('{\n  "steps": [\n    { "count": 0 }\n  ]\n}', { path: 'steps[0].count', message: 'Too small' })).toBe(3);
   });
 });

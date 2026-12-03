@@ -2,19 +2,16 @@ import { buildAiBrief, fullExample } from './ai-brief';
 import { btn, h } from './dom';
 import type { Preset } from './model';
 import { summary, timerSummary } from './preset-info';
-import { extractJson, parsePresetJson } from './schema';
+import { lineOfPath, syntaxErrorLine } from './json-line';
+import { extractJson, parsePresetJson, type ValidationError } from './schema';
 import { loadCatalog, type WarnoCatalog } from './warno/catalog';
 
 const STUB = '{ "name": "My draft", "pools": { ... }, "steps": [ ... ] }';
 const COPIED_MS = 2000;
 
-/** Line of a JSON syntax error, when the engine's message names a position or a line. */
-export function errorLine(text: string, message: string): number | null {
-  const line = /line (\d+)/.exec(message);
-  if (line) return Number(line[1]);
-  const pos = /position (\d+)/.exec(message);
-  return pos ? text.slice(0, Number(pos[1])).split('\n').length : null;
-}
+/** Line an error points at: where parsing stopped for a syntax error, else the value at its path. */
+export const errorLine = (text: string, e: ValidationError): number | null =>
+  e.path ? lineOfPath(text, e.path) : syntaxErrorLine(text) ?? lineOfPath(text, '');
 
 const step = (n: number, title: string, ...body: (Node | string)[]) =>
   h('li', { className: 'ai-step' }, h('span', { className: 'ai-step-n', textContent: String(n) }), h('strong', { textContent: title }), ...body);
@@ -91,7 +88,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
     } else {
       result.replaceChildren(
         h('ul', { className: 'errors' }, ...r.errors.map((e) => {
-          const line = errorLine(box.value, e.message);
+          const line = errorLine(box.value, e);
           const where = [e.path, line ? `line ${line}` : ''].filter(Boolean).join(', ');
           return h('li', { textContent: where ? `${where}: ${e.message}` : e.message });
         })),
