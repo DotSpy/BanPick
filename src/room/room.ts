@@ -7,7 +7,7 @@ import type { Preset, Team, Turn } from '../model';
 import { availableList, isAvailable, isRevealed } from '../rules';
 import { draftFromDoc, draftToDoc, type DraftDoc } from '../persist/docs';
 import { sleep as realSleep, backoffDelay, withRetry } from './backoff';
-import { isCaptain, joinCaptain, leaveCaptain, pickSide, renameCaptain, seatOf } from '../captains';
+import { isCaptain, joinCaptain, leaveCaptain, pickSide, renameCaptain, seatOf, SIDES_SETTLED } from '../captains';
 import { acceptFlip, awaitingReveal, cancelFlip, chooseSide, FLIP_REVEAL_MS, flipCommit, forfeitFlip, proposeFlip, revealFlip, type Bit, type Flip } from '../flip';
 
 const WRITE_ATTEMPTS = 3;
@@ -19,6 +19,8 @@ export function saveFailure(e: unknown): string {
   const base = 'Could not save your change. Check your connection and try again.';
   return code ? `${base} (${code})` : base;
 }
+
+const DENIED = saveFailure({ code: 'permission-denied' });
 
 /** Transport port. The Firestore adapter implements it; tests use an in-memory one. */
 export interface DraftStore {
@@ -122,8 +124,13 @@ export class Room {
   leave() {
     return this.mutateAndEmit((s) => leaveCaptain(s, this.d.uid));
   }
-  pickSide(side: Team) {
-    return this.mutateAndEmit((s) => pickSide(s, this.d.uid, side));
+  async pickSide(side: Team) {
+    const pick = (s: DraftState) => pickSide(s, this.d.uid, side);
+    let notice = await this.mutate(pick);
+    // When both captains click at once the rules refuse the later write; a fresh read finds the first click won, which is no error
+    if (notice === DENIED) notice = await this.mutate(pick);
+    this.notice = notice === SIDES_SETTLED ? null : notice;
+    this.emit();
   }
   async act(itemId: string) {
     const record = await this.recorder(itemId, false);

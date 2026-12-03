@@ -65,12 +65,14 @@ export function leaveCaptain(s: DraftState, uid: string): string | null {
   return null;
 }
 
+export const SIDES_SETTLED = 'Sides are already settled.';
+
 /** First click wins: `uid` takes `side` and the other captain the remaining one. */
 export function pickSide(s: DraftState, uid: string, side: Team): string | null {
   const captains = captainsOf(s);
   if (s.phase !== 'lobby' || !captains.includes(uid)) return 'You are not a captain.';
   if (captains.length < 2) return 'Wait for the second captain.';
-  if (s.teams.A.owner || s.teams.B.owner) return 'Sides are already settled.';
+  if (s.teams.A.owner || s.teams.B.owner) return SIDES_SETTLED;
   if (flipPending(s)) return 'Finish the coin flip first.';
   seatCaptains(s, uid, side);
   return null;
