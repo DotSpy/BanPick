@@ -72,7 +72,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
   const validate = btn('Validate & preview', () => {
     // Error lines are counted in the box, so it must hold exactly the text that was parsed
     const json = extractJson(box.value);
-    if (json !== box.value.trim()) box.value = json;
+    if (json !== box.value) box.value = json;
     const r = parsePresetJson(box.value);
     stepStatus.textContent = r.ok ? `\u2713 Valid \u2014 2 teams, ${r.preset.steps.length} steps` : '';
     if (r.ok) {

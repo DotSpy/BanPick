@@ -66,4 +66,9 @@ describe('parsePresetJson', () => {
     const count = r.ok ? undefined : r.errors.find((e) => e.path === 'steps[0].count');
     expect(count?.line).toBe(4);
   });
+
+  it('gives no line to an error about the whole preset', () => {
+    const r = parsePresetJson('[\n  1\n]');
+    expect(r.ok ? [] : r.errors.map((e) => [e.path, e.line])).toEqual([['', undefined]]);
+  });
 });

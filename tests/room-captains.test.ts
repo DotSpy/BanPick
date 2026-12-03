@@ -56,6 +56,19 @@ describe('captains in a room', () => {
     expect(b.role).toBe('B');
   });
 
+  it('says why a side pick does nothing once sides were settled earlier', async () => {
+    const { open } = await setup();
+    const a = await open('ua');
+    const b = await open('ub');
+    await a.joinCaptain('Alice');
+    await b.joinCaptain('Bob');
+    await a.pickSide('A');
+
+    await b.pickSide('A');
+
+    expect(b.notice).toBe('Sides are already settled.');
+  });
+
   it('still reports a hand pick the server keeps refusing', async () => {
     const { open, store } = await setup();
     const a = await open('ua');

@@ -124,8 +124,9 @@ export class Room {
   }
   async pickSide(side: Team) {
     // When both captains click at once the rules refuse the later write; a fresh read finds the first click won, which is no error
-    const notice = await this.mutate((s) => pickSide(s, this.d.uid, side), true);
-    this.notice = notice === SIDES_SETTLED ? null : notice;
+    let raced = false;
+    const notice = await this.mutate((s) => pickSide(s, this.d.uid, side), () => (raced = true));
+    this.notice = raced && notice === SIDES_SETTLED ? null : notice;
     this.emit();
   }
   async act(itemId: string) {
@@ -343,9 +344,10 @@ export class Room {
 
   /**
    * Runs `change` on the stored state in a transaction. Returns the refusal, or null when applied.
-   * `retryDenied` runs it once more on fresh state after the rules refuse a write based on a stale read.
+   * With `onDenied`, a write the rules refuse (as they do one based on a stale read) is reported to it and run once
+   * more on fresh state.
    */
-  private async mutate(change: (s: DraftState, now: number) => string | null, retryDenied = false): Promise<string | null> {
+  private async mutate(change: (s: DraftState, now: number) => string | null, onDenied?: () => void): Promise<string | null> {
     let refusal: string | null = null;
     try {
       await withRetry(
@@ -369,7 +371,10 @@ export class Room {
         this.wait,
       );
     } catch (e) {
-      if (retryDenied && (e as { code?: string } | null)?.code === 'permission-denied') return this.mutate(change);
+      if (onDenied && (e as { code?: string } | null)?.code === 'permission-denied') {
+        onDenied();
+        return this.mutate(change);
+      }
       return saveFailure(e);
     }
     return refusal;

@@ -178,6 +178,16 @@ describe('Build with AI panel', () => {
     expect(el.querySelector('.errors')!.textContent).toContain('steps[0].pool, line 1: unknown pool "nope"');
   });
 
+  it('counts error lines in the box when blank lines come before the JSON', () => {
+    const el = mount();
+
+    paste(el, `\n\n${JSON.stringify({ ...minimalExample, steps: [{ team: 'A', action: 'pick', pool: 'nope', count: 1 }] })}`);
+
+    const box = el.querySelector('textarea') as HTMLTextAreaElement;
+    const line = box.value.split('\n').findIndex((l) => l.includes('"nope"')) + 1;
+    expect(el.querySelector('.errors')!.textContent).toContain(`steps[0].pool, line ${line}:`);
+  });
+
   it('reports broken JSON', () => {
     const el = mount();
 

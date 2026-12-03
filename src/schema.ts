@@ -178,5 +178,5 @@ export function parsePresetJson(text: string): ValidationResult {
   const r = validatePreset(data);
   if (r.ok) return r;
   const lineOf = lineFinder(json);
-  return { ok: false, errors: r.errors.map((e) => (lineOf ? { ...e, line: lineOf(e.path) } : e)) };
+  return { ok: false, errors: r.errors.map((e) => (lineOf && e.path ? { ...e, line: lineOf(e.path) } : e)) };
 }
