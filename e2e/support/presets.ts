@@ -1,11 +1,11 @@
-import type { Item, Preset, Step } from '../../src/model';
+import type { Item, PlayStep, Preset, Step } from '../../src/model';
 
 export function items(prefix: string, n: number, tags?: Record<string, string>): Item[] {
   const label = prefix.charAt(0).toUpperCase() + prefix.slice(1);
   return Array.from({ length: n }, (_, k) => ({ id: `${prefix}${k + 1}`, name: `${label} ${k + 1}`, ...(tags && { tags }) }));
 }
 
-const step = (team: 'A' | 'B', action: Step['action'], rest: Partial<Step> = {}): Step => ({ team, action, count: 1, ...rest });
+const step = (team: 'A' | 'B', action: PlayStep['action'], rest: Partial<PlayStep> = {}): PlayStep => ({ team, action, count: 1, ...rest });
 
 const make = (name: string, pools: Preset['pools'], steps: Step[], extra: Partial<Preset> = {}): Preset => ({
   version: 1,

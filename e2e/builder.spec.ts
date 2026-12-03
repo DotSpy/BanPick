@@ -1,9 +1,9 @@
 import type { Page } from '@playwright/test';
-import type { Preset, Step } from '../src/model';
+import type { PlayStep, Preset, Step } from '../src/model';
 import { items, presets } from './support/presets';
 import { expect, test } from './support/test';
 
-const team = (t: 'A' | 'B', action: Step['action'], pool: string, rest: Partial<Step> = {}): Step => ({ team: t, action, pool, count: 1, ...rest });
+const team = (t: 'A' | 'B', action: PlayStep['action'], pool: string, rest: Partial<PlayStep> = {}): PlayStep => ({ team: t, action, pool, count: 1, ...rest });
 
 const draft = (name: string, pools: Preset['pools'], steps: Step[], extra: Partial<Preset> = {}): Preset => ({
   version: 1,

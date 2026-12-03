@@ -1,4 +1,4 @@
-import type { Preset, Step } from '../model';
+import type { PlayStep, Preset } from '../model';
 import divisionsJson from './data/divisions.json';
 import mapsJson from './data/maps.json';
 import presetsJson from './data/presets.json';
@@ -35,11 +35,11 @@ const mapIdsOfPool = (pool: string): string[] => {
 
 export const SIDES = ['nato', 'pact'];
 
-function parseStep(text: string, random = false): Step {
+function parseStep(text: string, random = false): PlayStep {
   const [team, action, target, timer = '0', ...flags] = text.trim().split(/\s+/);
   const blind = flags.includes('blind');
   const pause = flags.find((f) => f !== 'blind');
-  const step: Step = { team: team as Step['team'], action: action as Step['action'], count: 1 };
+  const step: PlayStep = { team: team as PlayStep['team'], action: action as PlayStep['action'], count: 1 };
   if (target === 'side') {
     step.action = 'choose';
     step.tag = 'side';
@@ -56,8 +56,8 @@ function parseStep(text: string, random = false): Step {
 }
 
 /** Merges neighbouring identical steps into one step with a count. */
-function mergeRepeats(steps: Step[]): Step[] {
-  return steps.reduce<Step[]>((out, s) => {
+function mergeRepeats(steps: PlayStep[]): PlayStep[] {
+  return steps.reduce<PlayStep[]>((out, s) => {
     const last = out[out.length - 1];
     if (last && JSON.stringify({ ...last, count: 0 }) === JSON.stringify({ ...s, count: 0 })) last.count += s.count;
     else out.push({ ...s });

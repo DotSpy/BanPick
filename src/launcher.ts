@@ -46,7 +46,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       h('h3', { textContent: title }),
       h('p', { className: 'hint', textContent: [meta, selected.tag].filter(Boolean).join(' \u00b7 ') }),
       h('p', { className: 'preview-totals', textContent: `Team A: ${t.A.ban} bans, ${t.A.pick} picks \u00b7 Team B: ${t.B.ban} bans, ${t.B.pick} picks \u00b7 ${timerSummary(selected.preset)}` }),
-      h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l) => h('li', { className: `team-${l.team}`, textContent: l.text }))),
+      h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l) => h('li', { className: l.team ? `team-${l.team}` : 'pause', textContent: l.text }))),
     );
   };
   const choose = (id: string) => {

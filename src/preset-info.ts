@@ -1,4 +1,4 @@
-import type { Preset, Step, Team } from './model';
+import { isPause, type PlayStep, type Preset, type Team } from './model';
 import { turnsOf } from './turns';
 
 /** Preset names carry their details after a separator ("2v2 Open pool - exclusive (one by one)"); show the title bold and the details muted. */
@@ -14,7 +14,7 @@ type Totals = Record<Team, { ban: number; pick: number }>;
 /** Bans and picks each team makes over the whole draft. */
 export function totals(preset: Preset): Totals {
   const t: Totals = { A: { ban: 0, pick: 0 }, B: { ban: 0, pick: 0 } };
-  for (const s of preset.steps) if (s.action !== 'choose') t[s.team][s.action] += s.count;
+  for (const s of preset.steps) if (s.action === 'ban' || s.action === 'pick') t[s.team][s.action] += s.count;
   return t;
 }
 
@@ -28,7 +28,7 @@ export function summary(preset: Preset): string {
 
 /** Timer line for the preview: one value for all turns, a range, or none. */
 export function timerSummary(preset: Preset): string {
-  const times = preset.steps.filter((s) => s.action !== 'choose').map((s) => s.timer ?? 0);
+  const times = preset.steps.filter((s) => s.action === 'ban' || s.action === 'pick').map((s) => s.timer ?? 0);
   const set = [...new Set(times)];
   if (set.every((t) => t === 0)) return 'No timers';
   if (set.length === 1) return `${set[0]}s per turn`;
@@ -36,11 +36,12 @@ export function timerSummary(preset: Preset): string {
   return `${Math.min(...known)}\u2013${Math.max(...known)}s per turn`;
 }
 
-const VERB: Record<Step['action'], string> = { ban: 'bans', pick: 'picks', choose: 'chooses' };
+const VERB: Record<PlayStep['action'], string> = { ban: 'bans', pick: 'picks', choose: 'chooses' };
 
 /** One readable line per step, in draft order. */
-export function stepLines(preset: Preset): { team: Team; text: string }[] {
+export function stepLines(preset: Preset): { team: Team | null; text: string }[] {
   return preset.steps.map((s) => {
+    if (isPause(s)) return { team: null, text: s.timer ? `${s.timer}s pause` : 'Pause until both ready' };
     const parts = [`Team ${s.team} ${VERB[s.action]} ${s.count > 1 ? `${s.count} ` : ''}${s.action === 'choose' ? s.tag : s.pool}`];
     if (s.blind) parts.push('blind');
     if (s.random) parts.push('random allowed');
@@ -53,7 +54,7 @@ export function stepLines(preset: Preset): { team: Team; text: string }[] {
 /** Room title line: turns, bans, picks, the pools drafted from and the longest the timers can take. */
 export function lobbySummary(preset: Preset): string {
   const turns = turnsOf(preset);
-  const pools = [...new Set(preset.steps.filter((s) => s.action !== 'choose' && s.pool).map((s) => s.pool as string))];
+  const pools = [...new Set(preset.steps.flatMap((s) => (s.action === 'ban' || s.action === 'pick') && s.pool ? [s.pool] : []))];
   const seconds = turns.reduce((sum, t) => sum + t.timer, 0);
   const parts = [plural(turns.length, 'step'), summary(preset), pools.join(' + '), seconds > 0 ? '~' + Math.ceil(seconds / 60) + ' min' : ''];
   return parts.filter(Boolean).join(' \u00b7 ');

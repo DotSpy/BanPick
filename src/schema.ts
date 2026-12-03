@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { lineFinder, syntaxErrorLine } from './json-line';
-import type { Preset } from './model';
+import { isPause, type Preset } from './model';
 
 const team = z.enum(['A', 'B']);
 const name = z.string().trim().min(1).max(80);
@@ -36,8 +36,8 @@ export const taggingSchema = z.object({
 });
 
 export const stepSchema = z.object({
-  team,
-  action: z.enum(['pick', 'ban', 'choose']),
+  team: team.optional(),
+  action: z.enum(['pick', 'ban', 'choose', 'pause']),
   pool: z.string().optional(),
   tag: z.string().optional(),
   count: z.number().int().min(1).max(50).default(1),
@@ -102,8 +102,18 @@ export const presetSchema = z
     const chosenBy = new Set<string>();
     p.steps.forEach((s, i) => {
       const at = (f: string) => ['steps', i, f];
+      if (s.action === 'pause') {
+        for (const f of ['team', 'pool', 'tag', 'pause', 'restrict', 'blind', 'reveal', 'random'] as const) {
+          if (s[f] !== undefined) bad(at(f), 'not allowed for "pause"');
+        }
+        if (s.count !== 1) bad(at('count'), 'not allowed for "pause"');
+        if (i === last) bad(at('action'), 'a pause must be followed by a step');
+        else if (p.steps[i + 1].action === 'pause') bad(['steps', i + 1, 'action'], 'two pauses in a row');
+        return;
+      }
+      if (!s.team) bad(at('team'), 'required for pick, ban and choose');
       if (s.action === 'choose') {
-        chosenBy.add(s.team);
+        chosenBy.add(s.team!);
         if (t.assignment !== 'chosen') bad(at('action'), '"choose" needs tagging.assignment "chosen"');
         else if (s.tag !== t.tag) bad(at('tag'), `must equal tagging.tag "${t.tag}"`);
         if (s.pool) bad(at('pool'), 'not allowed for "choose"');
@@ -153,7 +163,8 @@ export function validatePreset(input: unknown): ValidationResult {
     return { ok: false, errors: r.error.issues.map((e) => ({ path: formatPath(e.path), message: e.message })) };
   }
   const preset = r.data as Preset;
-  for (const s of preset.steps) if (s.blind && s.reveal === undefined) s.reveal = 'end';
+  preset.steps = preset.steps.map((s) => (isPause(s) ? { action: 'pause', ...(s.timer ? { timer: s.timer } : {}) } : s));
+  for (const s of preset.steps) if (!isPause(s) && s.blind && s.reveal === undefined) s.reveal = 'end';
   return { ok: true, preset };
 }
 

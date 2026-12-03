@@ -48,3 +48,18 @@ describe('timerSummary', () => {
     expect(timerSummary(makePreset([step('A', 'ban', 'maps', { timer: 15 }), step('B', 'ban', 'maps', { timer: 45 })]))).toBe('15\u201345s per turn');
   });
 });
+describe('pause steps', () => {
+  const withPause = (timer?: number) =>
+    makePreset([step('A', 'ban', 'maps', { timer: 30 }), { action: 'pause', ...(timer ? { timer } : {}) }, step('B', 'ban', 'maps', { timer: 30 })]);
+
+  it('get their own line in the preview', () => {
+    expect(stepLines(withPause())[1]).toEqual({ team: null, text: 'Pause until both ready' });
+    expect(stepLines(withPause(30))[1]).toEqual({ team: null, text: '30s pause' });
+  });
+
+  it('count as neither a ban nor a pick nor a turn timer', () => {
+    const p = withPause(60);
+
+    expect([totals(p), timerSummary(p)]).toEqual([{ A: { ban: 1, pick: 0 }, B: { ban: 1, pick: 0 } }, '30s per turn']);
+  });
+});

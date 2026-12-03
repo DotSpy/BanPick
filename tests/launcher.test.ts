@@ -212,3 +212,15 @@ describe('launcher, recently used', () => {
     expect((root.querySelector('.recent') as HTMLElement).hidden).toBe(true);
   });
 });
+
+describe('launcher preview of a pause step', () => {
+  it('marks the pause line as a pause, not a team', () => {
+    const root = document.createElement('div');
+    const preset = makePreset([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps')]);
+    mountLauncher(root, { groups: [{ label: 'All', presets: [{ id: 'p', tag: 'Generic', preset }] }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: localStorage, open: () => {} });
+
+    const line = root.querySelectorAll('.preview-steps li')[1];
+
+    expect([line.className, line.textContent]).toEqual(['pause', 'Pause until both ready']);
+  });
+});

@@ -47,3 +47,23 @@ describe('turnsOf', () => {
     expect(turnsOf(preset)).toBe(turnsOf(preset));
   });
 });
+
+describe('pause steps', () => {
+  it('add no turn and put "ready" on the first turn of the next step', () => {
+    const turns = expandSteps([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps', { count: 2 })]);
+
+    expect(turns.map((t) => [t.pause, t.step])).toEqual([[undefined, 0], ['ready', 2], [undefined, 2]]);
+  });
+
+  it('put a timed pause on the next turn', () => {
+    const turns = expandSteps([{ action: 'pause', timer: 30 }, step('A', 'ban', 'maps')]);
+
+    expect(turns.map((t) => t.pause)).toEqual([30]);
+  });
+
+  it("override the next step's own pause", () => {
+    const turns = expandSteps([{ action: 'pause' }, step('A', 'ban', 'maps', { pause: 5 })]);
+
+    expect(turns.map((t) => t.pause)).toEqual(['ready']);
+  });
+});

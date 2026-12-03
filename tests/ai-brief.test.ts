@@ -259,3 +259,18 @@ describe('Build with AI panel', () => {
     expect(mount().querySelector('details.brief pre')!.textContent).toBe(buildAiBrief());
   });
 });
+
+describe('pause steps in the brief', () => {
+  it('describes the pause action and its rule', () => {
+    const brief = buildAiBrief();
+
+    expect(fieldNotes.step.action).toContain('`pause`');
+    expect(brief).toContain('A `pause` step has only `action` and an optional `timer`');
+  });
+
+  it('a pause step written as the brief says validates', () => {
+    const p = { ...structuredClone(minimalExample), steps: [minimalExample.steps[0], { action: 'pause' }, minimalExample.steps[1]] };
+
+    expect(validatePreset(p).ok).toBe(true);
+  });
+});

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addItem, addPool, addStep, dropIndex, formatTags, moveStep, newPreset, parseTags, removePool, removeStep,
-  setPoolIconSize, setPoolScope, setTagImage, setTagging, updateItem, updateStep,
+  mirrorLastStep, repeatLastStep, setPoolIconSize, setPoolScope, setTagImage, setTagging, updateItem, updateStep,
 } from '../src/builder/edit';
 import { validatePreset } from '../src/schema';
 import type { Preset } from '../src/model';
@@ -183,5 +183,37 @@ describe('dropIndex', () => {
 
   it('lands before the row when dragging down', () => {
     expect(dropIndex(0, 2, false)).toBe(1);
+  });
+});
+
+describe('pause steps', () => {
+  const firstPool = () => Object.keys(newPreset().pools)[0];
+  const banFor30 = () => updateStep(newPreset(), 0, { count: 2, timer: 30, random: true });
+
+  it('switching a step to pause keeps only its timer', () => {
+    expect(updateStep(banFor30(), 0, { action: 'pause' }).steps[0]).toEqual({ action: 'pause', timer: 30 });
+  });
+
+  it('timer 0 on a pause removes the timer', () => {
+    const p = updateStep(banFor30(), 0, { action: 'pause' });
+
+    expect(updateStep(p, 0, { timer: 0 }).steps[0]).toEqual({ action: 'pause' });
+  });
+
+  it('switching a pause back to ban gives team A, the first pool and count 1', () => {
+    const p = updateStep(banFor30(), 0, { action: 'pause' });
+
+    expect(updateStep(p, 0, { action: 'ban' }).steps[0]).toEqual({ team: 'A', action: 'ban', pool: firstPool(), count: 1, timer: 30 });
+  });
+
+  it('mirror and repeat copy a trailing pause unchanged', () => {
+    const p = updateStep(addStep(newPreset()), 1, { action: 'pause' });
+
+    const mirrored = mirrorLastStep(p);
+    const repeated = repeatLastStep(p, 1);
+    const r = validatePreset(mirrored);
+
+    expect([mirrored.steps[2], repeated.steps[2]]).toEqual([{ action: 'pause' }, { action: 'pause' }]);
+    expect(r.ok ? [] : r.errors.map((e) => e.message)).toContain('two pauses in a row');
   });
 });

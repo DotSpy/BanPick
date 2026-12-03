@@ -593,3 +593,53 @@ describe('builder layout and tools', () => {
     expect((byLabel(root, 'Step 1 count') as HTMLInputElement).inputMode).toBe('numeric');
   });
 });
+
+describe('pause steps in the builder', () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const has = (root: HTMLElement, label: string) => !!root.querySelector(`[aria-label="${label}"]`);
+
+  it('offers pause in the Action dropdown and leaves only the timer for it', async () => {
+    const { root } = mount();
+    openStep(root);
+    const action = root.querySelector('[aria-label="Step 1 action"]') as HTMLSelectElement;
+
+    action.value = 'pause';
+    action.dispatchEvent(new Event('change'));
+    await flush();
+
+    expect(['Step 1 team', 'Step 1 pool', 'Step 1 count', 'Step 1 allows random'].filter((l) => has(root, l))).toEqual([]);
+    expect([has(root, 'Step 1 timer in seconds (0 = until both confirm)'), root.querySelector('.step-edit')!.textContent]).toEqual([true, expect.not.stringContaining('Blind')]);
+  });
+
+  it('the order lane has no chip for a pause step', () => {
+    const root = document.createElement('div');
+    const p = newPreset();
+    const pool = Object.keys(p.pools)[0];
+    mountBuilder(root, { ...p, steps: [{ team: 'A', action: 'ban', pool, count: 1 }, { action: 'pause' }, { team: 'B', action: 'ban', pool, count: 1 }] });
+
+    const chips = root.querySelectorAll('.order .chip');
+
+    expect([chips.length, chips[1].getAttribute('aria-label')]).toEqual([2, expect.stringMatching(/step 3$/)]);
+  });
+});
+
+describe('step hint', () => {
+  it('explains the pause action', () => {
+    const { root } = mount();
+
+    expect(root.querySelector('.hint')!.parentElement!.textContent).toContain('Pause waits before the next step: timer 0 until both captains confirm, or that many seconds.');
+  });
+});
+
+describe('step rows', () => {
+  it('carry their action as a class, so they take the timeline colours', () => {
+    const root = document.createElement('div');
+    const p = newPreset();
+    const pool = Object.keys(p.pools)[0];
+    mountBuilder(root, { ...p, steps: [{ team: 'A', action: 'ban', pool, count: 1 }, { action: 'pause' }, { team: 'B', action: 'pick', pool, count: 1 }] });
+
+    const rows = [...root.querySelectorAll('ol.steps > li')].map((li) => ['ban', 'pick', 'choose', 'pause'].filter((a) => li.classList.contains(a)));
+
+    expect(rows).toEqual([['ban'], ['pause'], ['pick']]);
+  });
+});

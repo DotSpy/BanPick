@@ -1,6 +1,6 @@
 import type { Room } from '../src/room/room';
 import { createState, setReady, type DraftState } from '../src/draft';
-import type { Preset, Step } from '../src/model';
+import type { PlayStep, Preset, Step } from '../src/model';
 
 export const items = (...ids: string[]) => ids.map((id) => ({ id, name: id }));
 
@@ -35,7 +35,7 @@ export const sideTagging = (sameTag: 'allow' | 'forbid' = 'forbid'): Preset['tag
   sameTag,
 });
 
-export const step = (team: 'A' | 'B', action: Step['action'], target: string, extra: Partial<Step> = {}): Step =>
+export const step = (team: 'A' | 'B', action: PlayStep['action'], target: string, extra: Partial<PlayStep> = {}): PlayStep =>
   action === 'choose' ? { team, action, tag: target, count: 1, ...extra } : { team, action, pool: target, count: 1, ...extra };
 
 /** Lobby state with both captains connected but not ready. */
