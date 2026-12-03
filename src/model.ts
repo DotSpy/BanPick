@@ -29,7 +29,7 @@ export interface Tagging {
   seats?: Record<Team, string>;
 }
 
-export interface Step {
+export interface PlayStep {
   team: Team;
   action: Action;
   /** Required for pick and ban. */
@@ -50,6 +50,13 @@ export interface Step {
   /** The acting captain may also resolve each turn of the step with a random available item (pick and ban only). */
   random?: boolean;
 }
+
+/** Waits before the next step: until both captains confirm, or for `timer` seconds. It has none of the other step fields. */
+export type PauseStep = { action: 'pause'; timer?: number } & { [K in Exclude<keyof PlayStep, 'action' | 'timer'>]?: undefined };
+
+export type Step = PlayStep | PauseStep;
+
+export const isPause = (s: Step): s is PauseStep => s.action === 'pause';
 
 export interface Preset {
   version: 1;

@@ -1,4 +1,4 @@
-import type { Preset } from '../model';
+import { isPause, type Preset } from '../model';
 
 /**
  * Soft warnings per step (same index as `preset.steps`, '' when fine). They never block saving: the engine
@@ -8,6 +8,7 @@ import type { Preset } from '../model';
 export function stepWarnings(preset: Preset): string[] {
   const used: Record<string, number> = {};
   return preset.steps.map((s) => {
+    if (isPause(s)) return '';
     const pool = s.pool ? preset.pools[s.pool] : undefined;
     if (s.action === 'choose' || !s.pool || !pool) return '';
     const total = pool.items.length;

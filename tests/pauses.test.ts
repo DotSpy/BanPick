@@ -120,3 +120,22 @@ describe('pauses.between', () => {
     expect([s.pausing, s.confirm, s.deadline]).toEqual([false, null, 20_000]);
   });
 });
+
+describe('pause step', () => {
+  it('holds the draft after the previous pick until both captains confirm', () => {
+    const s = started(makePreset([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps', { timer: 20 })]));
+    applyPick(s, 'A', 'map-1', 1000, false);
+
+    const held = structuredClone(s.confirm);
+    confirmNext(s, 'A', 2000);
+    confirmNext(s, 'B', 3000);
+
+    expect([held, s.confirm, s.deadline]).toEqual([{ A: false, B: false }, null, 23_000]);
+  });
+
+  it('as the first step starts the draft in the ready check', () => {
+    const s = started(makePreset([{ action: 'pause' }, step('A', 'ban', 'maps')]));
+
+    expect(s.confirm).toEqual({ A: false, B: false });
+  });
+});

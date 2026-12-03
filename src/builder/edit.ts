@@ -1,4 +1,4 @@
-import type { IconSize, Item, Preset, Step, Team } from '../model';
+import { isPause, type IconSize, type Item, type PlayStep, type Preset, type Step, type Team } from '../model';
 
 /**
  * Pure editing operations for the builder. Each returns a new preset and never mutates its input.
@@ -50,7 +50,7 @@ export function addPool(p: Preset, name: string): Preset {
 export function removePool(p: Preset, name: string): Preset {
   return edit(p, (c) => {
     delete c.pools[name];
-    c.steps = c.steps.filter((s) => s.pool !== name);
+    c.steps = c.steps.filter((s) => isPause(s) || s.pool !== name);
   });
 }
 
@@ -59,7 +59,7 @@ export function renamePool(p: Preset, from: string, to: string): Preset {
   if (!to || to === from || p.pools[to] || !p.pools[from]) return p;
   return edit(p, (c) => {
     c.pools = Object.fromEntries(Object.entries(c.pools).map(([k, v]) => [k === from ? to : k, v]));
-    for (const s of c.steps) if (s.pool === from) s.pool = to;
+    for (const s of c.steps) if (!isPause(s) && s.pool === from) s.pool = to;
   });
 }
 
@@ -160,9 +160,9 @@ export function addStep(p: Preset, team: Team = 'A'): Preset {
   return edit(p, (c) => void c.steps.push({ team, action: 'ban', pool, count: 1 }));
 }
 
-export function updateStep(p: Preset, index: number, patch: Partial<Step>): Preset {
+export function updateStep(p: Preset, index: number, patch: Partial<PlayStep>): Preset {
   return edit(p, (c) => {
-    const s = Object.assign(c.steps[index], patch);
+    const s = Object.assign(c.steps[index] as PlayStep, patch);
     if (s.action === 'choose') {
       s.tag = c.tagging.tag;
       s.count = 1;
@@ -182,7 +182,7 @@ export function updateStep(p: Preset, index: number, patch: Partial<Step>): Pres
 /** Rewrites numeric reveal indices after reordering; `map` returns undefined when the target step is gone. */
 function remapReveals(steps: Step[], map: (old: number) => number | undefined) {
   for (const s of steps) {
-    if (typeof s.reveal === 'number') s.reveal = map(s.reveal) ?? 'end';
+    if (!isPause(s) && typeof s.reveal === 'number') s.reveal = map(s.reveal) ?? 'end';
   }
 }
 
@@ -241,7 +241,7 @@ export function mirrorLastStep(p: Preset): Preset {
   if (!p.steps.length) return p;
   return edit(p, (c) => {
     const last = structuredClone(c.steps[c.steps.length - 1]);
-    last.team = last.team === 'A' ? 'B' : 'A';
+    if (!isPause(last)) last.team = last.team === 'A' ? 'B' : 'A';
     c.steps.push(last);
   });
 }

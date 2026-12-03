@@ -256,3 +256,43 @@ describe('step rules', () => {
     expect(errorPaths((p) => (p.steps[2].reveal = index))).toContain('steps[2].reveal');
   });
 });
+
+describe('pause steps', () => {
+  const ban = (team: string) => ({ team, action: 'ban', pool: 'maps' });
+  const withSteps = (steps: unknown[]) => ({ ...warnoLike(), tagging: { assignment: 'none' }, steps });
+  const errors = (steps: unknown[]) => {
+    const r = validatePreset(withSteps(steps));
+    return r.ok ? [] : r.errors.map((e) => `${e.path}: ${e.message}`);
+  };
+
+  it('accepts a pause step with and without a timer', () => {
+    const r = validatePreset(withSteps([ban('A'), { action: 'pause' }, ban('B'), { action: 'pause', timer: 30 }, ban('A')]));
+
+    expect(r.ok && [r.preset.steps[1], r.preset.steps[3]]).toEqual([{ action: 'pause' }, { action: 'pause', timer: 30 }]);
+  });
+
+  it('rejects a pause as the last step', () => {
+    expect(errors([ban('A'), { action: 'pause' }])).toEqual(['steps[1].action: a pause must be followed by a step']);
+  });
+
+  it('rejects two pauses in a row', () => {
+    expect(errors([ban('A'), { action: 'pause' }, { action: 'pause' }, ban('B')])).toEqual(['steps[2].action: two pauses in a row']);
+  });
+
+  it('rejects other fields on a pause', () => {
+    expect(errors([{ action: 'pause', team: 'A', pool: 'maps' }, ban('B')])).toEqual([
+      'steps[0].team: not allowed for "pause"',
+      'steps[0].pool: not allowed for "pause"',
+    ]);
+  });
+
+  it('still requires a team on pick, ban and choose', () => {
+    expect(errors([{ action: 'ban', pool: 'maps' }])).toEqual(['steps[0].team: required for pick, ban and choose']);
+  });
+
+  it('parsePresetJson loads pasted JSON with a pause step', () => {
+    const r = parsePresetJson('```json\n' + JSON.stringify(withSteps([{ action: 'pause', timer: 10 }, ban('A')])) + '\n```');
+
+    expect(r.ok && r.preset.steps[0]).toEqual({ action: 'pause', timer: 10 });
+  });
+});

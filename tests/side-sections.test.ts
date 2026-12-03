@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import type { Step } from '../src/model';
+import type { PlayStep, Step } from '../src/model';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
 import { makePreset, sideTagging, step, seatRooms } from './fixtures';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const sideBan = (team: 'A' | 'B', extra: Partial<Step> = {}) => step(team, 'ban', 'divisions', { restrict: 'tag', ...extra });
+const sideBan = (team: 'A' | 'B', extra: Partial<PlayStep> = {}) => step(team, 'ban', 'divisions', { restrict: 'tag', ...extra });
 
 /** Both captains seated, A has chosen NATO, so A bans PACT divisions and B bans NATO ones. */
 const sided = async (steps: Step[] = [step('A', 'choose', 'side'), sideBan('A'), sideBan('B'), step('A', 'pick', 'maps')]) => {
@@ -80,7 +80,7 @@ describe('whole pool in side sections', () => {
   });
 
   it('hides the opponent blind pick on the other side', async () => {
-    const sidePick = (team: 'A' | 'B', extra: Partial<Step> = {}) => step(team, 'pick', 'divisions', { restrict: 'tag', ...extra });
+    const sidePick = (team: 'A' | 'B', extra: Partial<PlayStep> = {}) => step(team, 'pick', 'divisions', { restrict: 'tag', ...extra });
     const { a, b, mount } = await sided([step('A', 'choose', 'side'), sidePick('B', { blind: true, reveal: 'end' }), sidePick('A')]);
     await b.act('gd');
     const gd = tile(await mount(a), 'gd');

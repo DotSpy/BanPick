@@ -6,7 +6,7 @@ import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 /** Plays every step in order with the given item ids, finishing at `end`. */
 const play = (s: DraftState, ids: string[], end = 0) => {
-  ids.forEach((id, i) => applyPick(s, s.preset.steps[i].team, id, i === ids.length - 1 ? end : 0, false));
+  ids.forEach((id, i) => applyPick(s, s.preset.steps[i].team!, id, i === ids.length - 1 ? end : 0, false));
   return s;
 };
 
