@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
@@ -91,9 +91,8 @@ describe('room view: random tile', () => {
     await flush();
 
     root.querySelector<HTMLButtonElement>('.commit')!.click();
-    await flush();
 
-    expect(root.querySelector('.history li')!.textContent).toContain('\u{1F3B2}');
+    await vi.waitFor(() => expect(root.querySelector('.history li')?.textContent).toContain('\u{1F3B2}'));
     dispose();
   });
 

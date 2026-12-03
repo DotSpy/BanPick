@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { parseRoute, presetHash, roomHash, roomLink } from '../src/route';
@@ -83,9 +83,8 @@ describe('room view', () => {
     click(root, 'cav');
     await flush();
     click(root, 'Confirm cav');
-    await flush();
 
-    expect(a.state?.history).toHaveLength(1);
+    await vi.waitFor(() => expect(a.state?.history).toHaveLength(1));
     dispose();
   });
 
