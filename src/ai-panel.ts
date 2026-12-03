@@ -101,6 +101,8 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
       result.replaceChildren(h('ul', { className: 'errors' }, h('li', { textContent: 'Could not read the file' })));
       return;
     }
+    result.replaceChildren();
+    stepStatus.textContent = '';
     sync();
   };
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, ariaLabel: 'Upload .json' }) as HTMLInputElement;
