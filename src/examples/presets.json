@@ -6,13 +6,13 @@
                             "version": 1,
                             "name": "MOBA draft (2 teams, shared pool)",
                             "steps": [
+                                { "action": "pause" },
                                 {
                                     "team": "A",
                                     "action": "ban",
                                     "pool": "heroes",
                                     "count": 1,
-                                    "timer": 30,
-                                    "pause": "ready"
+                                    "timer": 30
                                 },
                                 {
                                     "team": "B",
@@ -234,11 +234,11 @@
                         "preset":  {
                                        "version":  1,
                                        "steps":  [
+                                                     { "action": "pause" },
                                                      {
                                                          "action":  "pick",
                                                          "timer":  30,
                                                          "pool":  "units",
-                                                         "pause":  "ready",
                                                          "team":  "A",
                                                          "count":  1,
                                                          "restrict":  "tag"
@@ -391,20 +391,20 @@
                                                          "timer":  30,
                                                          "pool":  "units"
                                                      },
+                                                     { "action": "pause", "timer": 5 },
                                                      {
                                                          "action":  "ban",
                                                          "timer":  30,
                                                          "pool":  "units",
-                                                         "pause":  5,
                                                          "team":  "A",
                                                          "count":  1,
                                                          "restrict":  "tag"
                                                      },
+                                                     { "action": "pause", "timer": 5 },
                                                      {
                                                          "action":  "ban",
                                                          "timer":  30,
                                                          "pool":  "units",
-                                                         "pause":  5,
                                                          "team":  "B",
                                                          "count":  1,
                                                          "restrict":  "tag"

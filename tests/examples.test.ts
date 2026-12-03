@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { builtinPresets, presetGroups } from '../src/builtins';
 import { applyPick, autoChoice, currentTurn, setReady, createState, type DraftState } from '../src/draft';
 import { examplePresets } from '../src/examples';
+import { isPause } from '../src/model';
 import { availableList } from '../src/rules';
 import { validatePreset } from '../src/schema';
 
@@ -23,11 +24,15 @@ describe('example presets', () => {
 
     expect(ids).toEqual(expect.arrayContaining(['captains-mode', 'fixed-sides-blind', '1v1']));
   });
+
+  it.each(builtinPresets.map((b) => [b.id, b.preset] as const))('%s pauses with pause steps, not the step-level pause field', (_, preset) => {
+    expect(preset.steps.filter((s) => s.pause !== undefined)).toEqual([]);
+  });
 });
 
 describe('Captains Mode', () => {
   it('alternates pick, pick, ban, ban, pick, pick between A and B', () => {
-    const turns = example('captains-mode').steps.map((s) => `${s.team} ${s.action}`);
+    const turns = example('captains-mode').steps.filter((s) => !isPause(s)).map((s) => `${s.team} ${s.action}`);
 
     expect(turns).toEqual(['A pick', 'B pick', 'A ban', 'B ban', 'A pick', 'B pick']);
   });
@@ -128,7 +133,7 @@ describe('MOBA draft', () => {
   });
 
   it('follows the ban, pick, ban, pick, ban, pick order', () => {
-    const order = moba().steps.map((s) => `${s.team}${s.action === 'ban' ? 'b' : 'p'}`).join(' ');
+    const order = moba().steps.filter((s) => !isPause(s)).map((s) => `${s.team}${s.action === 'ban' ? 'b' : 'p'}`).join(' ');
 
     expect(order).toBe('Ab Bb Ab Bb Ap Bp Ab Bb Bp Ap Bp Ap Ab Bb Bp Ap Bp Ap');
   });
