@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import { newPreset } from '../src/builder/edit';
 import { expect, test } from './support/test';
 
 const TABS = ['Built-in presets', 'Preset builder', 'Build with AI'];
@@ -96,6 +95,7 @@ test('bad routes show the error box with a back link', async ({ page }) => {
     ['/#preset/', 'This preset link is incomplete.'],
     ['/#room/r1/builtin-nope', /Could not load preset/],
     ['/#preset/doesnotexist', /Could not load preset/],
+    ['/#zzz', 'This preset link is damaged.'],
   ];
   for (const [url, message] of cases) {
     await page.goto('/');
@@ -105,10 +105,4 @@ test('bad routes show the error box with a back link', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Start a draft' })).toBeVisible();
     await expect(page).not.toHaveURL(/#/);
   }
-
-  await page.goto('/#zzz');
-  await expect(page.getByRole('heading', { name: 'Start a draft' })).toBeVisible();
-  await expect(page.getByRole('alert')).toHaveCount(0);
-  await page.getByRole('tab', { name: 'Preset builder' }).click();
-  await expect(page.getByRole('textbox', { name: 'Preset name' })).toHaveValue(newPreset().name);
 });
