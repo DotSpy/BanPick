@@ -65,7 +65,7 @@ test('a pick whose picker never comes back stays not revealed', async ({ page, p
   const { alice, bob, sam } = await room(page, player, 'blindLast');
   await act(bob, 'H 1');
   await expect(turn(alice)).toHaveText('Alice to pick heroes (blind)');
-  // The picker's browser reveals the moment the draft ends; losing its secret stands in for never coming back.
+  // The picker's browser reveals as soon as the draft ends, so dropping its secret stands in for never coming back
   await alice.evaluate(() => {
     const set = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key: string, value: string) {

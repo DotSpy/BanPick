@@ -1,4 +1,3 @@
-/** Where each value of a JSON text starts, so validation errors can point at a line. */
 interface Node {
   at: number;
   keys?: Map<string, Node>;
@@ -73,7 +72,6 @@ function scan(text: string): Node {
 
 const lineAt = (text: string, offset: number) => text.slice(0, offset).split('\n').length;
 
-/** Line where `text` stops being valid JSON, or null when it parses. */
 export function syntaxErrorLine(text: string): number | null {
   try {
     scan(text);

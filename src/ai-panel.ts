@@ -9,7 +9,6 @@ import { loadCatalog, type WarnoCatalog } from './warno/catalog';
 const STUB = '{ "name": "My draft", "pools": { ... }, "steps": [ ... ] }';
 const COPIED_MS = 2000;
 
-/** Line an error points at: where parsing stopped for a syntax error, else the value at its path. */
 export const errorLine = (text: string, e: ValidationError): number | null =>
   e.path ? lineOfPath(text, e.path) : syntaxErrorLine(text) ?? lineOfPath(text, '');
 

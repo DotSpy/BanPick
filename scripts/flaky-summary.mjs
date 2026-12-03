@@ -1,4 +1,3 @@
-// Prints the flaky tests from Playwright's JSON report as Markdown, for the CI job summary.
 import { readFileSync } from 'node:fs';
 
 const report = JSON.parse(readFileSync(process.argv[2] ?? 'test-results/results.json', 'utf8'));
