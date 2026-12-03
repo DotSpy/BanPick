@@ -51,13 +51,13 @@ export const fieldNotes: Record<string, Record<string, string>> = {
     tags: 'optional `{ tagName: value }`; the value under the `tagging.tag` key must be in `tagging.values`, other keys (for example `nation`) may hold any value',
   },
   step: {
-    team: '`A` or `B`, the acting captain',
-    action: '`pick`, `ban` or `choose` (a team chooses a tag value, no pool)',
+    team: '`A` or `B`, the acting captain; required except on `pause`',
+    action: '`pick`, `ban`, `choose` (a team chooses a tag value, no pool) or `pause` (waits before the next step)',
     pool: 'pool name; required for pick and ban, not allowed for choose',
     tag: 'for choose only: must equal `tagging.tag`',
     count: 'how many consecutive turns this step expands to (1-50, default 1); must be 1 for choose and not exceed the pool size',
-    timer: 'seconds per turn (1-3600); when it runs out a turn is resolved automatically; omit for no timer',
-    pause: 'before each turn: `"ready"` waits for both captains, or a number of seconds (1-3600)',
+    timer: 'seconds per turn (1-3600); when it runs out a turn is resolved automatically; omit for no timer. On a `pause` step: the pause length in seconds; omit it to wait until both captains confirm',
+    pause: 'before each turn: `"ready"` waits for both captains, or a number of seconds (1-3600); prefer a separate `pause` step',
     restrict: '`"tag"` limits the choices to items whose tag matches the tag value of the team the turn belongs to (the opponent for a ban on a shared or exclusive pool, but the banning team itself on a global pool); needs tagging assignment `fixed` or `chosen`',
     blind: 'pick only, and only on a `shared` pool: the choice stays secret from the opponent until `reveal`',
     reveal: 'only with blind: `"end"` (default) or the index of a later step after which the choice is shown',
@@ -67,7 +67,8 @@ export const fieldNotes: Record<string, Record<string, string>> = {
 
 const rules = [
   'Return exactly one JSON object inside a single ```json code block, with no comments in the JSON.',
-  '`version`, `name`, `tagging`, `pools` and `steps` are required; `version` must be 1. Every step needs `team` and `action`.',
+  '`version`, `name`, `tagging`, `pools` and `steps` are required; `version` must be 1. Every step needs `action`; pick, ban and choose steps also need `team`.',
+  'A `pause` step has only `action` and an optional `timer`; it may not be the last step or follow another `pause`.',
   '`pick` and `ban` steps need a `pool` that exists in `pools`; `count` may not exceed that pool\'s item count.',
   '`choose` steps are only valid when `tagging.assignment` is `chosen`, must use `tag` equal to `tagging.tag`, and may not have `pool`, `restrict`, `blind`, `random` or a `count` other than 1.',
   'Item ids are unique inside a pool. Image URLs (items and `tagging.images`) must be https://.',
