@@ -286,6 +286,7 @@ ol, ul { margin: var(--s-2) 0; padding-left: 0; list-style: none; }
 .preview-steps li::before { content: counter(s) '. '; color: var(--muted); font-variant-numeric: tabular-nums; }
 .preview-steps li.team-A { border-left-color: var(--team-a); }
 .preview-steps li.team-B { border-left-color: var(--team-b); }
+.preview-steps li.pause { border-left-color: var(--muted); font-style: italic; }
 @media (max-width: 52rem) { .launcher-grid:not([hidden]) { grid-template-columns: minmax(0, 1fr); } .preset-preview { position: static; } }
 .ai-panel .ok { color: var(--success); font-weight: 600; }
 .ai-panel .hint { font-size: var(--fs-md); }

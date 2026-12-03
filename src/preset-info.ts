@@ -41,7 +41,7 @@ const VERB: Record<PlayStep['action'], string> = { ban: 'bans', pick: 'picks', c
 /** One readable line per step, in draft order. */
 export function stepLines(preset: Preset): { team: Team | null; text: string }[] {
   return preset.steps.map((s) => {
-    if (isPause(s)) return { team: null, text: 'pause' };
+    if (isPause(s)) return { team: null, text: s.timer ? `${s.timer}s pause` : 'Pause until both ready' };
     const parts = [`Team ${s.team} ${VERB[s.action]} ${s.count > 1 ? `${s.count} ` : ''}${s.action === 'choose' ? s.tag : s.pool}`];
     if (s.blind) parts.push('blind');
     if (s.random) parts.push('random allowed');
