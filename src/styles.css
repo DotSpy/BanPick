@@ -286,7 +286,7 @@ ol, ul { margin: var(--s-2) 0; padding-left: 0; list-style: none; }
 .preview-steps li::before { content: counter(s) '. '; color: var(--muted); font-variant-numeric: tabular-nums; }
 .preview-steps li.team-A { border-left-color: var(--team-a); }
 .preview-steps li.team-B { border-left-color: var(--team-b); }
-.preview-steps li.pause { border-left-color: var(--muted); font-style: italic; }
+.preview-steps li.pause { border-left-color: var(--pause-line); color: var(--pause-text); font-style: italic; }
 @media (max-width: 52rem) { .launcher-grid:not([hidden]) { grid-template-columns: minmax(0, 1fr); } .preset-preview { position: static; } }
 .ai-panel .ok { color: var(--success); font-weight: 600; }
 .ai-panel .hint { font-size: var(--fs-md); }
@@ -537,6 +537,10 @@ ol.steps > li.hover { background: var(--info-bg); }
 ol.steps > li.row { padding: var(--s-2); border: 1px solid var(--line); border-radius: var(--radius-sm); margin-bottom: var(--s-2); background: var(--surface); }
 ol.steps > li.row:nth-child(even) { background: var(--surface-2); }
 ol.steps > li.hl { outline: 2px solid var(--primary); }
+ol.steps > li.ban { border-left: 4px solid var(--danger); }
+ol.steps > li.pick, ol.steps > li.choose { border-left: 4px solid var(--success); }
+ol.steps > li.pause, ol.steps > li.pause:nth-child(even) { border-left: 4px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
+ol.steps > li.pause .step-summary { color: var(--pause-text); font-style: italic; }
 .num { flex: none; width: 1.75rem; text-align: center; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 .handle { flex: none; color: var(--muted); cursor: grab; user-select: none; padding: 0 var(--s-1); letter-spacing: -0.2em; }
 .order { overflow-x: auto; padding-bottom: var(--s-2); }

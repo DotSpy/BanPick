@@ -630,3 +630,16 @@ describe('step hint', () => {
     expect(root.querySelector('.hint')!.parentElement!.textContent).toContain('Pause waits before the next step: timer 0 until both captains confirm, or that many seconds.');
   });
 });
+
+describe('step rows', () => {
+  it('carry their action as a class, so they take the timeline colours', () => {
+    const root = document.createElement('div');
+    const p = newPreset();
+    const pool = Object.keys(p.pools)[0];
+    mountBuilder(root, { ...p, steps: [{ team: 'A', action: 'ban', pool, count: 1 }, { action: 'pause' }, { team: 'B', action: 'pick', pool, count: 1 }] });
+
+    const rows = [...root.querySelectorAll('ol.steps > li')].map((li) => ['ban', 'pick', 'choose', 'pause'].filter((a) => li.classList.contains(a)));
+
+    expect(rows).toEqual([['ban'], ['pause'], ['pick']]);
+  });
+});
