@@ -1,11 +1,11 @@
 {
-  "_comment": "Steps are 'TEAM ACTION TARGET TIMER_SECONDS' (TEAM A|B, ACTION pick|ban, TARGET map|side|division, timer 0 = no timer). A trailing 'blind' hides the pick from the other team until the draft ends. 'A pick side' lets team A choose NATO or Pact; the opponent gets the other side. Division picks come only from the team's own side; a division ban is limited to the OPPONENT's side and removes the division for both teams. Map bans/picks are global. 'random': true lets captains resolve any pick or ban step with a random available item (side choices excluded). The order below is a DEFAULT ASSUMPTION - edit freely. 'pool' picks a map pool from maps.json; 'mapIds'/'divisionIds' override it.",
+  "_comment": "Steps are 'TEAM ACTION TARGET TIMER_SECONDS' (TEAM A|B, ACTION pick|ban, TARGET map|side|division, timer 0 = no timer), or 'pause ready' (wait for both captains) / 'pause SECONDS' before the next step. A trailing 'blind' hides the pick from the other team until the draft ends. 'A pick side' lets team A choose NATO or Pact; the opponent gets the other side. Division picks come only from the team's own side; a division ban is limited to the OPPONENT's side and removes the division for both teams. Map bans/picks are global. 'random': true lets captains resolve any pick or ban step with a random available item (side choices excluded). The order below is a DEFAULT ASSUMPTION - edit freely. 'pool' picks a map pool from maps.json; 'mapIds'/'divisionIds' override it.",
   "presets": [
     {
       "id": "1v1", "name": "1v1 Duel", "random": true, "teamSize": 1, "pool": "1v1",
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30", "A pick side 30",
-        "A ban division 30 ready", "B ban division 30",
+        "pause ready", "A ban division 30", "B ban division 30",
         "A pick division 45", "B pick division 45"
       ]
     },
@@ -13,7 +13,7 @@
       "id": "2v2", "name": "2v2", "random": true, "teamSize": 2, "pool": "2v2",
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30", "A pick side 30",
-        "A ban division 30 ready", "B ban division 30", "A ban division 30", "B ban division 30",
+        "pause ready", "A ban division 30", "B ban division 30", "A ban division 30", "B ban division 30",
         "A pick division 45", "B pick division 45", "A pick division 45", "B pick division 45"
       ]
     },
@@ -21,7 +21,7 @@
       "id": "3v3", "name": "3v3", "random": true, "teamSize": 3, "pool": "3v3",
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30", "A pick side 30",
-        "A ban division 30 ready", "B ban division 30", "A ban division 30", "B ban division 30", "A ban division 30", "B ban division 30",
+        "pause ready", "A ban division 30", "B ban division 30", "A ban division 30", "B ban division 30", "A ban division 30", "B ban division 30",
         "A pick division 45", "B pick division 45", "A pick division 45", "B pick division 45", "A pick division 45", "B pick division 45"
       ]
     },
@@ -29,14 +29,14 @@
       "id": "open-exclusive", "name": "2v2 Open pool - exclusive (one by one)", "random": true, "teamSize": 2, "pool": "2v2", "divisionPick": "exclusive",
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30",
-        "A pick division 45 ready", "B pick division 45", "B pick division 45", "A pick division 45"
+        "pause ready", "A pick division 45", "B pick division 45", "B pick division 45", "A pick division 45"
       ]
     },
     {
       "id": "open-shared", "name": "2v2 Open pool - shared (blind-style)", "random": true, "teamSize": 2, "pool": "2v2", "divisionPick": "shared",
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30",
-        "A pick division 45 ready blind", "A pick division 45 blind", "B pick division 45 blind", "B pick division 45 blind"
+        "pause ready", "A pick division 45 blind", "A pick division 45 blind", "B pick division 45 blind", "B pick division 45 blind"
       ]
     },
     {
@@ -49,7 +49,7 @@
       ],
       "steps": [
         "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30", "B pick map 30", "A pick map 30",
-        "B ban division 30 ready", "A ban division 30",
+        "pause ready", "B ban division 30", "A ban division 30",
         "A pick division 45", "B pick division 45", "B pick division 45", "A pick division 45", "A pick division 45", "B pick division 45"
       ]
     },
@@ -62,7 +62,7 @@
       ],
       "steps": [
         "B ban map 30", "A ban map 30", "B ban map 30", "A ban map 30", "A pick map 30", "B pick map 30",
-        "A pick division 45 ready", "A pick division 45", "A pick division 45", "A pick division 45", "B pick division 45", "B pick division 45", "B pick division 45", "B pick division 45"
+        "pause ready", "A pick division 45", "A pick division 45", "A pick division 45", "A pick division 45", "B pick division 45", "B pick division 45", "B pick division 45", "B pick division 45"
       ]
     }
   ]

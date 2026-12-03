@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { applyPick, autoChoice, confirmNext, currentTurn, picksOf, resumeFromPause, verifyState, type DraftState } from '../src/draft';
-import type { Preset, Team } from '../src/model';
+import { isPause, type Preset, type Team } from '../src/model';
 import { availableList, tagsOf, visibleHistory } from '../src/rules';
 import { validatePreset } from '../src/schema';
 import { expandSteps } from '../src/turns';
 import presetsJson from '../src/warno/data/presets.json';
-import { builtinPresets } from '../src/warno/preset';
+import { builtinPresets, warnoPreset } from '../src/warno/preset';
 import { started } from './fixtures';
 
 const preset = (id: string): Preset => builtinPresets.find((p) => p.id === id)!.preset;
@@ -63,11 +63,11 @@ describe('built-in presets', () => {
   it.each(builtinPresets.map((p) => p.id))('%s keeps the same step order, timers and pauses as the WARNO source', (id) => {
     const source = presetsJson.presets.find((p) => p.id === id)!.steps;
 
-    const turns = expandSteps(preset(id).steps).map((t) => {
+    const turns = expandSteps(preset(id).steps).flatMap((t) => {
       const target = t.action === 'choose' ? 'side' : t.target === 'maps' ? 'map' : 'division';
       const verb = t.action === 'choose' ? 'pick' : t.action;
-      const pause = t.pause === undefined ? '' : ` ${t.pause}`;
-      return `${t.team} ${verb} ${target} ${t.timer}${pause}${t.blind ? ' blind' : ''}`;
+      const pause = t.pause === undefined ? [] : [`pause ${t.pause}`];
+      return [...pause, `${t.team} ${verb} ${target} ${t.timer}${t.blind ? ' blind' : ''}`];
     });
 
     expect(turns).toEqual(source);
@@ -256,9 +256,27 @@ describe('WARNO: timers and pauses', () => {
   });
 
   it.each(builtinPresets.map((p) => p.id))('%s has no timed pause and at most one ready gate', (id) => {
-    const pauses = preset(id).steps.map((t) => t.pause).filter((p) => p !== undefined);
+    const pauses = preset(id).steps.filter(isPause);
 
-    expect(pauses.every((p) => p === 'ready') && pauses.length <= 1).toBe(true);
+    expect(pauses.every((p) => p.timer === undefined) && pauses.length <= 1).toBe(true);
+  });
+
+  it('a "pause N" line becomes a timed pause step', () => {
+    const p = warnoPreset({ id: 'x', name: 'x', random: true, steps: ['A ban map 30', 'pause 20', 'B ban map 30'] });
+
+    expect(p.steps[1]).toEqual({ action: 'pause', timer: 20 });
+  });
+
+  it('a "pause ready" line becomes a pause step that waits for both captains', () => {
+    const p = warnoPreset({ id: 'x', name: 'x', random: true, steps: ['A ban map 30', 'pause ready', 'B ban map 30'] });
+
+    expect(p.steps[1]).toEqual({ action: 'pause' });
+  });
+
+  it.each(presetsJson.presets.map((p) => p.id))('%s source has no trailing pause flag on a step line', (id) => {
+    const steps = presetsJson.presets.find((p) => p.id === id)!.steps.filter((l) => !l.startsWith('pause '));
+
+    expect(steps.filter((l) => l.split(/\s+/).slice(4).some((f) => f !== 'blind'))).toEqual([]);
   });
 
   it('the preset can gate every step on both captains when pauseBetweenSteps is set', () => {
@@ -348,7 +366,7 @@ describe('built-in side images', () => {
 
 describe('WARNO random steps', () => {
   it('enables random on every pick and ban step of every built-in preset', () => {
-    const steps = builtinPresets.flatMap((p) => p.preset.steps).filter((s) => s.action !== 'choose');
+    const steps = builtinPresets.flatMap((p) => p.preset.steps).filter((s) => s.action !== 'choose' && !isPause(s));
 
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((s) => s.random === true)).toBe(true);
