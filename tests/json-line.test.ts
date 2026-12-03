@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { lineOfPath, syntaxErrorLine } from '../src/json-line';
+import { lineFinder, syntaxErrorLine } from '../src/json-line';
+import { parsePresetJson } from '../src/schema';
+
+const lineOfPath = (text: string, path: string) => lineFinder(text)?.(path) ?? null;
 
 const preset = JSON.stringify({ name: 'x', pools: { 'heroes.eu': { items: [{ id: 'a' }] } }, steps: [{ team: 'A', count: 0 }, { team: 'B' }] }, null, 2);
 const lineOf = (needle: string) => preset.split('\n').findIndex((l) => l.includes(needle)) + 1;
 
-describe('lineOfPath', () => {
+describe('lineFinder', () => {
   it('finds the line of a nested field', () => {
     expect(lineOfPath(preset, 'steps[0].count')).toBe(lineOf('"count": 0'));
   });
@@ -49,5 +52,18 @@ describe('syntaxErrorLine', () => {
 
   it('gives no line for valid JSON', () => {
     expect(syntaxErrorLine(preset)).toBeNull();
+  });
+});
+
+describe('parsePresetJson', () => {
+  it('puts a line number on a syntax error', () => {
+    const r = parsePresetJson('{\n"a": x');
+    expect(r.ok ? [] : r.errors.map((e) => e.line)).toEqual([2]);
+  });
+
+  it('puts a line number on a schema error', () => {
+    const r = parsePresetJson('{\n  "name": "x",\n  "steps": [\n    { "count": 0 }\n  ]\n}');
+    const count = r.ok ? undefined : r.errors.find((e) => e.path === 'steps[0].count');
+    expect(count?.line).toBe(4);
   });
 });

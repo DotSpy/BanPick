@@ -1,23 +1,15 @@
 import type { Locator, Page } from '@playwright/test';
-import { roomFor, roomUrl } from './support/builder';
-import { act, history, startDraft, tile, turn, watch } from './support/room';
+import { roomUrl } from './support/builder';
+import { act, draftRoom, finished, history, results, startDraft, tile, titles, turn } from './support/room';
 import { expect, test } from './support/test';
 
-const tileTitles = (page: Page) => page.locator('.items button').evaluateAll((els) => els.map((e) => e.getAttribute('title')));
+const tileTitles = (page: Page) => titles(page.locator('.items button'));
 const confirm = (page: Page, name: string) => page.getByRole('button', { name: `Confirm ${name}` });
 const stepMark = (page: Page, status: string, step: number) => page.locator(`.timeline li.${status} .tl-head[data-step="${step}"]`);
 const badges = (button: Locator) => button.locator('.pick-badge');
 
-async function room(page: Page, player: () => Promise<Page>, key: Parameters<typeof roomFor>[1]) {
-  const url = await roomFor(page, key);
-  const [alice, bob, sam] = [await player(), await player(), await player()];
-  await watch(sam, url);
-  await startDraft(alice, bob, url);
-  return { url, alice, bob, sam, all: [alice, bob, sam] };
-}
-
 test('a short draft runs to the end for two captains and a spectator', async ({ page, player }) => {
-  const { alice, bob, all } = await room(page, player, 'basic');
+  const { alice, bob, all } = await draftRoom(page, player, 'basic');
   const steps: [Page, string, string, string, string][] = [
     [alice, 'Alice to ban heroes', 'H 1', 'Alice: ban H 1', 'ban'],
     [bob, 'Bob to ban heroes', 'H 2', 'Bob: ban H 2', 'ban'],
@@ -37,17 +29,17 @@ test('a short draft runs to the end for two captains and a spectator', async ({ 
     }
   }
   for (const p of all) {
-    await expect(p.locator('.turn.finished')).toBeVisible();
-    await expect(p.locator('.result-team.team-A')).toContainText('H 3');
-    await expect(p.locator('.result-team.team-A')).toContainText('H 1');
-    await expect(p.locator('.result-team.team-B')).toContainText('H 4');
-    await expect(p.locator('.result-team.team-B')).toContainText('H 2');
+    await expect(finished(p)).toBeVisible();
+    await expect(results(p, 'A')).toContainText('H 3');
+    await expect(results(p, 'A')).toContainText('H 1');
+    await expect(results(p, 'B')).toContainText('H 4');
+    await expect(results(p, 'B')).toContainText('H 2');
     await expect(await history(p)).toHaveText(lines);
   }
 });
 
 test('two-click picking; the waiting side cannot act', async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player, 'basic');
+  const { alice, bob, sam } = await draftRoom(page, player, 'basic');
   await tile(alice, 'H 1').click();
   await expect(confirm(alice, 'H 1')).toBeVisible();
   await expect(tile(alice, 'H 1')).toHaveAttribute('aria-pressed', 'true');
@@ -60,7 +52,7 @@ test('two-click picking; the waiting side cannot act', async ({ page, player }) 
 });
 
 test('pool scopes', async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player, 'scopes');
+  const { alice, bob, sam } = await draftRoom(page, player, 'scopes');
   await act(alice, 'S 1');
 
   await expect(turn(bob)).toHaveText('Alice to pick g');
@@ -94,7 +86,7 @@ test('pool scopes', async ({ page, player }) => {
 });
 
 test('picked tiles keep their place', async ({ page, player }) => {
-  const { alice, bob } = await room(page, player, 'basic');
+  const { alice, bob } = await draftRoom(page, player, 'basic');
   const before = await tileTitles(alice);
   expect(before).toEqual(['H 1', 'H 2', 'H 3', 'H 4', 'H 5', 'H 6']);
   const moves: [Page, string, string][] = [
@@ -110,7 +102,7 @@ test('picked tiles keep their place', async ({ page, player }) => {
 });
 
 test('an exhausted pool skips the turn', async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player, 'exhaust');
+  const { alice, bob, sam } = await draftRoom(page, player, 'exhaust');
   await act(alice, 'P 1');
   await act(bob, 'P 2');
   for (const p of [alice, bob, sam]) {
@@ -121,7 +113,7 @@ test('an exhausted pool skips the turn', async ({ page, player }) => {
 });
 
 test('random tile', async ({ page, player }) => {
-  const { alice, bob, sam, all } = await room(page, player, 'random');
+  const { alice, bob, sam, all } = await draftRoom(page, player, 'random');
   await expect(alice.locator('.items button')).toHaveCount(5);
   await expect(alice.locator('.items button').last()).toHaveClass(/random-tile/);
   await expect(alice.locator('.random-tile')).toHaveText(/Random/);
@@ -138,7 +130,7 @@ test('random tile', async ({ page, player }) => {
 });
 
 test('filter box and no matches', async ({ page, player }) => {
-  const { alice } = await room(page, player, 'big');
+  const { alice } = await draftRoom(page, player, 'big');
   const filter = alice.getByRole('searchbox', { name: 'Filter items' });
   await expect(alice.locator('.items button')).toHaveCount(40);
 
@@ -160,7 +152,7 @@ test('filter box and no matches', async ({ page, player }) => {
 });
 
 test('reload mid-draft keeps seat and turn', async ({ page, player, reopen }) => {
-  const { alice, bob } = await room(page, player, 'basic');
+  const { alice, bob } = await draftRoom(page, player, 'basic');
   await act(alice, 'H 1');
   await expect(turn(bob)).toHaveText('Bob to ban heroes');
 
@@ -175,7 +167,7 @@ test('reload mid-draft keeps seat and turn', async ({ page, player, reopen }) =>
 });
 
 test('Review Focus 3: a spectator who opens the room mid-draft sees the current state', async ({ page, player }) => {
-  const { url, alice, bob } = await room(page, player, 'basic');
+  const { url, alice, bob } = await draftRoom(page, player, 'basic');
   await act(alice, 'H 1');
   await act(bob, 'H 2');
 
@@ -208,7 +200,7 @@ test('Review Focus 5: unreachable images fall back to names', async ({ page, pla
 });
 
 test('captain names show in the room line and history', async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player, 'basic');
+  const { alice, bob, sam } = await draftRoom(page, player, 'basic');
   await expect(alice.locator('.room-line')).toContainText('You are Captain A (Alice) \u00b7 vs Captain B (Bob)');
   await expect(bob.locator('.room-line')).toContainText('You are Captain B (Bob) \u00b7 vs Captain A (Alice)');
   await expect(sam.locator('.room-line')).toContainText('Captain A (Alice) vs Captain B (Bob)');

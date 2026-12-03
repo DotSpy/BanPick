@@ -2,15 +2,11 @@ import { buildAiBrief, fullExample } from './ai-brief';
 import { btn, h } from './dom';
 import type { Preset } from './model';
 import { summary, timerSummary } from './preset-info';
-import { lineOfPath, syntaxErrorLine } from './json-line';
-import { extractJson, parsePresetJson, type ValidationError } from './schema';
+import { extractJson, parsePresetJson } from './schema';
 import { loadCatalog, type WarnoCatalog } from './warno/catalog';
 
 const STUB = '{ "name": "My draft", "pools": { ... }, "steps": [ ... ] }';
 const COPIED_MS = 2000;
-
-export const errorLine = (text: string, e: ValidationError): number | null =>
-  e.path ? lineOfPath(text, e.path) : syntaxErrorLine(text) ?? lineOfPath(text, '');
 
 const step = (n: number, title: string, ...body: (Node | string)[]) =>
   h('li', { className: 'ai-step' }, h('span', { className: 'ai-step-n', textContent: String(n) }), h('strong', { textContent: title }), ...body);
@@ -87,8 +83,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
     } else {
       result.replaceChildren(
         h('ul', { className: 'errors' }, ...r.errors.map((e) => {
-          const line = errorLine(box.value, e);
-          const where = [e.path, line ? `line ${line}` : ''].filter(Boolean).join(', ');
+          const where = [e.path, e.line ? `line ${e.line}` : ''].filter(Boolean).join(', ');
           return h('li', { textContent: where ? `${where}: ${e.message}` : e.message });
         })),
       );

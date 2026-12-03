@@ -1,12 +1,10 @@
 import type { Page } from '@playwright/test';
 import { roomFor } from './support/builder';
-import { join, pickSide, ready, turn, watch } from './support/room';
+import { flip, flipResult, join, pickSide, proposeButtons, ready, turn, watch } from './support/room';
 import { expect, test } from './support/test';
 
 const button = (page: Page, name: string | RegExp) => page.getByRole('button', { name, exact: typeof name === 'string' });
 const readyButton = (page: Page) => button(page, 'Ready');
-const proposeButtons = (page: Page) => page.getByRole('button', { name: /Flip a coin|Ask for a coin flip/ });
-const flipResult = (page: Page) => page.locator('.flip-result');
 const seat = (page: Page, team: 'A' | 'B') => page.locator(`.seat-card.team-${team}`);
 const readyCount = (page: Page) => page.locator('.room-state');
 /** The flip panel is hidden, not emptied, once fewer than two captains remain. */
@@ -21,16 +19,6 @@ async function lobby(page: Page, player: () => Promise<Page>) {
   await join(bob, url, 'Bob');
   await watch(sam, url);
   return { url, alice, bob, sam };
-}
-
-/** Alice proposes, Bob accepts; returns who won, read from the page since the flip is random. */
-async function flip(alice: Page, bob: Page) {
-  await proposeButtons(alice).click();
-  await button(bob, 'Accept').click();
-  await expect(flipResult(alice)).toHaveText(/^🪙 (Alice|Bob) won the flip$/);
-  const winnerName = (await flipResult(alice).textContent())!.match(/🪙 (\w+) won/)![1];
-  const winner = winnerName === 'Alice' ? alice : bob;
-  return { winnerName, loserName: winner === alice ? 'Bob' : 'Alice', winner, loser: winner === alice ? bob : alice };
 }
 
 test('pick sides by hand', async ({ page, player }) => {

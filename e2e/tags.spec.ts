@@ -1,33 +1,37 @@
 import type { Page } from '@playwright/test';
-import { roomFor } from './support/builder';
-import { act, history, startDraft, tile, turn, watch } from './support/room';
+import { act, draftRoom, history, tile, titles, turn } from './support/room';
 import { expect, test } from './support/test';
 
 const headings = (page: Page) => page.locator('.items-heading');
-const section = (page: Page, label: 'this step' | 'not this step') =>
-  page.locator(`.items-heading:text-is("NATO · ${label}") + .items button, .items-heading:text-is("PACT · ${label}") + .items button`);
-const titles = (buttons: ReturnType<Page['locator']>) => buttons.evaluateAll((els) => els.map((e) => e.getAttribute('title')));
+const offSide = (page: Page) => page.locator('.items-heading:not(.current) + .items button');
 const groupTab = (page: Page, name: string) => page.getByRole('group', { name: 'Filter by group' }).getByRole('button', { name, exact: true });
 
-/** Alice (Team A) chooses NATO, so Bob gets PACT; Sam watches. */
-async function room(page: Page, player: () => Promise<Page>, choose = true) {
-  const url = await roomFor(page, 'sides');
-  const [alice, bob, sam] = [await player(), await player(), await player()];
-  await watch(sam, url);
-  await startDraft(alice, bob, url);
+type Side = 'NATO' | 'PACT';
+/** Turn line, who acts, what, and the side that step acts on, with Alice on NATO and Bob on PACT. */
+const STEPS: [string, 'alice' | 'bob', string, Side][] = [
+  ['Alice to ban divs', 'alice', 'P 1', 'PACT'],
+  ['Bob to ban divs', 'bob', 'N 1', 'NATO'],
+  ['Alice to pick divs', 'alice', 'N 2', 'NATO'],
+  ['Bob to pick divs', 'bob', 'P 2', 'PACT'],
+];
+const sectionHeadings = (order: Side[], current: Side) => order.map((s) => `${s} · ${s === current ? 'this step' : 'not this step'}`);
+
+/** Alice (Team A) chooses NATO, so Bob gets PACT. */
+async function sidesRoom(page: Page, player: () => Promise<Page>, choose = true) {
+  const room = await draftRoom(page, player, 'sides');
   if (choose) {
-    await act(alice, 'nato');
-    for (const p of [alice, bob, sam]) await expect(turn(p)).toHaveText('Alice to ban divs');
+    await act(room.alice, 'nato');
+    for (const p of room.all) await expect(turn(p)).toHaveText('Alice to ban divs');
   }
-  return { alice, bob, sam };
+  return room;
 }
 
 test('choose with two values and forbid gives the opponent the other side', async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player, false);
+  const { alice, bob, all } = await sidesRoom(page, player, false);
   await expect(turn(alice)).toHaveText('Alice to choose side');
   expect(await titles(alice.locator('.items button'))).toEqual(['nato', 'pact']);
   await act(alice, 'nato');
-  for (const p of [alice, bob, sam]) {
+  for (const p of all) {
     await expect(turn(p)).toHaveText('Alice to ban divs');
     await expect(await history(p)).toHaveText(['Alice: choose nato']);
     await expect(p.locator('.timeline li.skipped .tl-head[data-step="2"]')).toBeVisible();
@@ -39,7 +43,7 @@ test('choose with two values and forbid gives the opponent the other side', asyn
 });
 
 test("restrict tag: bans hit the opponent's side, picks your own", async ({ page, player }) => {
-  const { alice, bob } = await room(page, player);
+  const { alice, bob } = await sidesRoom(page, player);
   expect(await titles(alice.locator('.items button:not([disabled])'))).toEqual(['P 1', 'P 2', 'P 3']);
   await act(alice, 'P 1');
   await expect(turn(bob)).toHaveText('Bob to ban divs');
@@ -50,27 +54,19 @@ test("restrict tag: bans hit the opponent's side, picks your own", async ({ page
 });
 
 test("two sections, captain's ban side first, fixed across steps", async ({ page, player }) => {
-  const { alice, bob } = await room(page, player);
-  const steps: [string, string[], string[], Page, string][] = [
-    ['Alice to ban divs', ['PACT · this step', 'NATO · not this step'], ['NATO · not this step', 'PACT · this step'], alice, 'P 1'],
-    ['Bob to ban divs', ['PACT · not this step', 'NATO · this step'], ['NATO · this step', 'PACT · not this step'], bob, 'N 1'],
-    ['Alice to pick divs', ['PACT · not this step', 'NATO · this step'], ['NATO · this step', 'PACT · not this step'], alice, 'N 2'],
-    ['Bob to pick divs', ['PACT · this step', 'NATO · not this step'], ['NATO · not this step', 'PACT · this step'], bob, 'P 2'],
-  ];
-  for (const [line, forAlice, forBob, actor, item] of steps) {
-    await expect(turn(alice)).toHaveText(line);
-    await expect(turn(bob)).toHaveText(line);
-    await expect(headings(alice)).toHaveText(forAlice);
-    await expect(headings(bob)).toHaveText(forBob);
-    await act(actor, item);
+  const room = await sidesRoom(page, player);
+  for (const [line, actor, item, current] of STEPS) {
+    for (const p of [room.alice, room.bob]) await expect(turn(p)).toHaveText(line);
+    await expect(headings(room.alice)).toHaveText(sectionHeadings(['PACT', 'NATO'], current));
+    await expect(headings(room.bob)).toHaveText(sectionHeadings(['NATO', 'PACT'], current));
+    await act(room[actor], item);
   }
 });
 
 test('the other section is greyed and never clickable', async ({ page, player }) => {
-  const { alice, bob } = await room(page, player);
-  const off = section(alice, 'not this step');
-  await expect(off).toHaveCount(3);
-  for (const b of await off.all()) {
+  const { alice, bob } = await sidesRoom(page, player);
+  await expect(offSide(alice)).toHaveCount(3);
+  for (const b of await offSide(alice).all()) {
     await expect(b).toBeDisabled();
     await expect(b).toHaveClass(/off-side/);
   }
@@ -86,30 +82,24 @@ test('the other section is greyed and never clickable', async ({ page, player })
   const picked = tile(alice, 'N 2');
   await expect(picked).toBeDisabled();
   await expect(picked.locator('.pick-badge')).toHaveText('YOUR PICK');
-  await expect(section(alice, 'not this step')).toHaveCount(3);
-  for (const b of await section(alice, 'not this step').all()) await expect(b).toBeDisabled();
+  await expect(offSide(alice)).toHaveCount(3);
+  for (const b of await offSide(alice).all()) await expect(b).toBeDisabled();
   await tile(alice, 'N 3').click({ force: true });
   await expect(alice.getByRole('button', { name: /^Confirm/ })).toHaveCount(0);
 });
 
 test("spectators see the current step's side first", async ({ page, player }) => {
-  const { alice, bob, sam } = await room(page, player);
-  const steps: [string, Page, string, string][] = [
-    ['Alice to ban divs', alice, 'P 1', 'PACT · this step'],
-    ['Bob to ban divs', bob, 'N 1', 'NATO · this step'],
-    ['Alice to pick divs', alice, 'N 2', 'NATO · this step'],
-    ['Bob to pick divs', bob, 'P 2', 'PACT · this step'],
-  ];
-  for (const [line, actor, item, first] of steps) {
-    await expect(turn(sam)).toHaveText(line);
-    await expect(headings(sam)).toHaveCount(2);
-    await expect(headings(sam).first()).toHaveText(first);
-    await act(actor, item);
+  const room = await sidesRoom(page, player);
+  for (const [line, actor, item, current] of STEPS) {
+    await expect(turn(room.sam)).toHaveText(line);
+    await expect(headings(room.sam)).toHaveCount(2);
+    await expect(headings(room.sam).first()).toHaveText(`${current} · this step`);
+    await act(room[actor], item);
   }
 });
 
 test('tabs and filter apply to both sections', async ({ page, player }) => {
-  const { alice } = await room(page, player);
+  const { alice } = await sidesRoom(page, player);
   await groupTab(alice, 'nato').click();
   await expect(headings(alice)).toHaveText(['NATO · not this step']);
   expect(await titles(alice.locator('.items button'))).toEqual(['N 1', 'N 2', 'N 3']);
@@ -121,7 +111,7 @@ test('tabs and filter apply to both sections', async ({ page, player }) => {
 });
 
 test('before a side is chosen the board is as before', async ({ page, player }) => {
-  const { alice } = await room(page, player, false);
+  const { alice } = await sidesRoom(page, player, false);
   await expect(turn(alice)).toHaveText('Alice to choose side');
   await expect(alice.locator('.items button')).toHaveCount(2);
   await expect(headings(alice)).toHaveCount(0);

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { aiPanel, errorLine } from '../src/ai-panel';
+import { aiPanel } from '../src/ai-panel';
 import { buildAiBrief, fieldNotes, fullExample, minimalExample, warnoSection } from '../src/ai-brief';
 import { bundledCatalog, catalogFromPaths, type WarnoCatalog } from '../src/warno/catalog';
 import { itemSchema, poolSchema, presetSchema, stepSchema, taggingSchema, validatePreset } from '../src/schema';
@@ -247,13 +247,5 @@ describe('Build with AI panel', () => {
 
   it('shows the brief on request', () => {
     expect(mount().querySelector('details.brief pre')!.textContent).toBe(buildAiBrief());
-  });
-
-  it('puts a line number on a syntax error', () => {
-    expect(errorLine('{\n"a": x', { path: '', message: 'invalid JSON: Unexpected token' })).toBe(2);
-  });
-
-  it('puts a line number on a schema error', () => {
-    expect(errorLine('{\n  "steps": [\n    { "count": 0 }\n  ]\n}', { path: 'steps[0].count', message: 'Too small' })).toBe(3);
   });
 });

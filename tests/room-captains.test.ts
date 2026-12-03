@@ -3,7 +3,7 @@ import { createState } from '../src/draft';
 import { flipWinner } from '../src/flip';
 import { draftToDoc } from '../src/persist/docs';
 import { memoryStorage, Room, type DraftStore } from '../src/room/room';
-import { memoryDraftStore } from './memory-store';
+import { memoryDraftStore, refusingStore } from './memory-store';
 import { makePreset, step } from './fixtures';
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
@@ -20,11 +20,8 @@ async function setup() {
   return { open, docs, preset, store };
 }
 
-/** A store that refuses the next `gate.denials` writes, as the rules do for a write based on a stale read. */
-const refusing = (store: DraftStore, gate: { denials: number }): DraftStore => ({
-  ...store,
-  transact: (id, change) => (gate.denials-- > 0 ? Promise.reject({ code: 'permission-denied' }) : store.transact(id, change)),
-});
+/** Refuses the next `gate.denials` writes, as the rules do for a write based on a stale read. */
+const refusing = (store: DraftStore, gate: { denials: number }) => refusingStore(store, () => gate.denials-- > 0);
 
 describe('captains in a room', () => {
   it('joins two captains without sides, then seats them on a hand pick', async () => {

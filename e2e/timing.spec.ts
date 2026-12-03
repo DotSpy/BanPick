@@ -1,32 +1,28 @@
 import type { Page } from '@playwright/test';
 import { roomFor } from './support/builder';
-import { act, history, startDraft, tile, turn, watch } from './support/room';
+import { act, AUTO, draftRoom, finished, history, startDraft, tile, turn } from './support/room';
 import { expect, test } from './support/test';
 
-const AUTO = { timeout: 6000 };
 const confirmButton = (page: Page) => page.getByRole('button', { name: 'Confirm', exact: true });
 const confirmRow = (page: Page, team: 'A' | 'B') => page.getByRole('list', { name: 'Confirmations' }).locator(`.confirm-row.team-${team} .confirm-label`);
-
-async function room(page: Page, player: () => Promise<Page>, key: 'timed' | 'paused') {
-  const url = await roomFor(page, key);
-  const [alice, bob, sam] = [await player(), await player(), await player()];
-  await watch(sam, url);
-  await startDraft(alice, bob, url);
-  return { alice, bob, sam, all: [alice, bob, sam] };
-}
 
 /** Samples the turn line every 100 ms so a countdown can be checked afterwards without sleeping. */
 const recordTurn = (page: Page) =>
   page.evaluate(() => {
-    const w = window as unknown as { turnLog: string[] };
+    const w = window as unknown as { turnLog: string[]; turnTimer: number };
     w.turnLog = [];
-    setInterval(() => {
+    w.turnTimer = window.setInterval(() => {
       const status = document.querySelector('.turn [role=status]')?.textContent ?? '';
       const timer = document.querySelector('.turn .timer')?.textContent ?? '';
       w.turnLog.push(`${status}|${timer}`);
     }, 100);
   });
-const turnLog = (page: Page) => page.evaluate(() => (window as unknown as { turnLog: string[] }).turnLog);
+const turnLog = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { turnLog: string[]; turnTimer: number };
+    clearInterval(w.turnTimer);
+    return w.turnLog;
+  });
 
 async function aliceTimesOutOnH2(alice: Page, all: Page[]) {
   await tile(alice, 'H 2').click();
@@ -34,7 +30,7 @@ async function aliceTimesOutOnH2(alice: Page, all: Page[]) {
 }
 
 test('a timer runs out and commits the selected item', async ({ page, player }) => {
-  const { alice, all } = await room(page, player, 'timed');
+  const { alice, all } = await draftRoom(page, player, 'timed');
   await recordTurn(alice);
   await aliceTimesOutOnH2(alice, all);
   const seconds = (await turnLog(alice))
@@ -47,7 +43,7 @@ test('a timer runs out and commits the selected item', async ({ page, player }) 
 });
 
 test('with nothing selected a random available item is committed', async ({ page, player }) => {
-  const { alice, bob, all } = await room(page, player, 'timed');
+  const { alice, bob, all } = await draftRoom(page, player, 'timed');
   await aliceTimesOutOnH2(alice, all);
   await expect(turn(bob)).toHaveText('Bob to pick heroes');
   for (const p of all) {
@@ -59,7 +55,7 @@ test('with nothing selected a random available item is committed', async ({ page
 
 test("the timeout is committed when only the opponent's browser is open", async ({ page, player }) => {
   const url = await roomFor(page, 'timed');
-  const [alice, bob] = [await player(), await player()];
+  const [alice, bob] = await Promise.all([player(), player()]);
   await startDraft(alice, bob, url);
   await expect(turn(bob)).toHaveText('Alice to pick heroes');
   await alice.context().close();
@@ -68,7 +64,7 @@ test("the timeout is committed when only the opponent's browser is open", async 
 });
 
 test('pause N seconds before a step', async ({ page, player }) => {
-  const { alice, bob, all } = await room(page, player, 'paused');
+  const { alice, bob, all } = await draftRoom(page, player, 'paused');
   await act(alice, 'H 1');
   for (const p of all) {
     await expect(turn(p)).toHaveText('Paused');
@@ -79,7 +75,7 @@ test('pause N seconds before a step', async ({ page, player }) => {
 });
 
 test('pause ready waits for both captains', async ({ page, player }) => {
-  const { alice, bob, sam, all } = await room(page, player, 'paused');
+  const { alice, bob, sam, all } = await draftRoom(page, player, 'paused');
   await act(alice, 'H 1');
   await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
   await act(bob, 'H 2');
@@ -100,7 +96,7 @@ test('pause ready waits for both captains', async ({ page, player }) => {
 });
 
 test('pauses between asks for confirmation after every pick', async ({ page, player }) => {
-  const { alice, bob, all } = await room(page, player, 'paused');
+  const { alice, bob, all } = await draftRoom(page, player, 'paused');
   const passGate = async (next: string) => {
     for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
     await confirmButton(alice).click();
@@ -116,5 +112,5 @@ test('pauses between asks for confirmation after every pick', async ({ page, pla
   await act(bob, 'H 4');
   await passGate('Alice to pick heroes');
   await act(alice, 'H 5');
-  for (const p of all) await expect(p.locator('.turn.finished')).toBeVisible();
+  for (const p of all) await expect(finished(p)).toBeVisible();
 });

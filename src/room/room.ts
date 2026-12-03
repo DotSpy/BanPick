@@ -20,8 +20,6 @@ export function saveFailure(e: unknown): string {
   return code ? `${base} (${code})` : base;
 }
 
-const DENIED = saveFailure({ code: 'permission-denied' });
-
 /** Transport port. The Firestore adapter implements it; tests use an in-memory one. */
 export interface DraftStore {
   /** Writes `doc` only if the draft does not exist yet. */
@@ -125,10 +123,8 @@ export class Room {
     return this.mutateAndEmit((s) => leaveCaptain(s, this.d.uid));
   }
   async pickSide(side: Team) {
-    const pick = (s: DraftState) => pickSide(s, this.d.uid, side);
-    let notice = await this.mutate(pick);
     // When both captains click at once the rules refuse the later write; a fresh read finds the first click won, which is no error
-    if (notice === DENIED) notice = await this.mutate(pick);
+    const notice = await this.mutate((s) => pickSide(s, this.d.uid, side), true);
     this.notice = notice === SIDES_SETTLED ? null : notice;
     this.emit();
   }
@@ -345,8 +341,11 @@ export class Room {
     this.emit();
   }
 
-  /** Runs `change` on the stored state in a transaction. Returns the refusal, or null when applied. */
-  private async mutate(change: (s: DraftState, now: number) => string | null): Promise<string | null> {
+  /**
+   * Runs `change` on the stored state in a transaction. Returns the refusal, or null when applied.
+   * `retryDenied` runs it once more on fresh state after the rules refuse a write based on a stale read.
+   */
+  private async mutate(change: (s: DraftState, now: number) => string | null, retryDenied = false): Promise<string | null> {
     let refusal: string | null = null;
     try {
       await withRetry(
@@ -370,6 +369,7 @@ export class Room {
         this.wait,
       );
     } catch (e) {
+      if (retryDenied && (e as { code?: string } | null)?.code === 'permission-denied') return this.mutate(change);
       return saveFailure(e);
     }
     return refusal;
