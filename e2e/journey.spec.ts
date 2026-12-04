@@ -34,12 +34,9 @@ test('a host builds a preset, shares the room and two captains draft it to the r
   await setStep(page, 2, 'B', 'ban');
   await setStep(page, 3, 'A', 'pick');
   await setStep(page, 4, 'B', 'pick');
-  await button(page, 'Save').click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved. Share these links:' })).toBeVisible();
-
-  const popup = page.waitForEvent('popup');
-  await button(page, 'Create room').click();
-  const alice = await popup;
+  await button(page, 'Start draft').click();
+  await expect(page).toHaveURL(/#room\/[^/]+\/[^/]+$/);
+  const alice = page;
   await join(alice, 'Alice');
   await button(alice, 'Copy link').click();
   const link = await alice.evaluate(() => navigator.clipboard.readText());

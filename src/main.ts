@@ -14,7 +14,7 @@ import { loadPreset, savePreset } from './persist/presets';
 import { Room } from './room/room';
 import { firestoreDraftStore } from './room/firestore';
 import { mountRoom } from './room/view';
-import { parseRoute } from './route';
+import { parseRoute, presetHash, roomHash } from './route';
 import { builtinPresets, presetGroups } from './builtins';
 import type { Preset } from './model';
 
@@ -71,6 +71,11 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
   const builder = mountBuilder(builderEl, initial, onSave, savedId, {
     changed: (p) => { launcher.builderChanged(p); },
     saved: (p, id) => { launcher.builderSaved(p, id); },
+    // Leave #preset/<id> in history so Back (or the history list) returns to this preset
+    start: (id) => {
+      history.replaceState(null, '', presetHash(id));
+      location.assign(base() + roomHash(shortId(), id));
+    },
   });
   const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
     saveLinked: firestore ? async (p) => {
