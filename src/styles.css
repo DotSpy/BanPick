@@ -600,6 +600,8 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
   #app button.step-summary { flex: 1 1 calc(100% - 2rem); white-space: normal; }
   #app .step-head > .step-summary + button { margin-left: auto; }
   #app .pool-head button.pool-toggle { flex: 1 1 100%; }
+  #app .pool-head button.pool-toggle, #app button.step-summary { min-width: 0; overflow-wrap: anywhere; }
+  #app .builder select { max-width: 100%; }
   .pool-head .pool-actions.menu { margin-left: auto; }
   .tablist { gap: var(--s-2); }
   #app .tablist button.tab { font-size: var(--fs-sm); }

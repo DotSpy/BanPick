@@ -432,3 +432,10 @@ test('the builder fits a 390px phone', async ({ page }) => {
   expect(after.tallest).toBeLessThan(50);
   expect(after.bar).toBeLessThan(160);
 });
+
+test('a long pool id wraps instead of widening a 390px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = 'averyveryverylongpoolidentifierwithoutanyspacesatallinside';
+  await openWith(page, draft('Builder test', { [id]: { items: items('h', 6) } }, [team('A', 'ban', id)]));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
