@@ -402,12 +402,14 @@ test('the builder fits a 390px phone', async ({ page }) => {
       summary: document.querySelector('.step-summary')!.getBoundingClientRect().width,
       tabsScroll: tabs.scrollWidth - tabs.clientWidth,
       bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
+      tallest: Math.max(...[...document.querySelectorAll('.bar-actions button')].map((b) => b.getBoundingClientRect().height)),
     };
   });
   expect(m.pageWidth).toBeLessThanOrEqual(390);
   expect(m.summary).toBeGreaterThan(250);
   expect(m.tabsScroll).toBeLessThanOrEqual(1);
-  expect(m.bar).toBeLessThan(110);
+  expect(m.tallest).toBeLessThan(50);
+  expect(m.bar).toBeLessThan(160);
 
   await page.locator('summary[aria-label="heroes pool actions"]').click();
   const menu = (await page.locator('.menu-list').boundingBox())!;
@@ -438,4 +440,16 @@ test('a long pool id wraps instead of widening a 390px phone', async ({ page }) 
   const id = 'averyveryverylongpoolidentifierwithoutanyspacesatallinside';
   await openWith(page, draft('Builder test', { [id]: { items: items('h', 6) } }, [team('A', 'ban', id)]));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the builder fits a 390px phone with a wide font', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWith(page, heroes(6));
+  await page.addStyleTag({ content: "#app, #app * { font-family: Verdana, 'DejaVu Sans', sans-serif !important; }" });
+  const m = await page.evaluate(() => {
+    const t = document.querySelector('.tablist')!;
+    const tallest = Math.max(...[...document.querySelectorAll('.bar-actions button')].map((b) => b.getBoundingClientRect().height));
+    return { tabsScroll: t.scrollWidth - t.clientWidth, pageWidth: document.documentElement.scrollWidth, squeezed: tallest >= 50 };
+  });
+  expect(m).toEqual({ tabsScroll: 0, pageWidth: 390, squeezed: false });
 });

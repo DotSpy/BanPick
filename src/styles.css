@@ -604,7 +604,7 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
   #app .builder select { max-width: 100%; }
   .pool-head .pool-actions.menu { margin-left: auto; }
   .tablist { gap: var(--s-2); }
-  #app .tablist button.tab { font-size: var(--fs-sm); }
+  #app .tablist button.tab { font-size: var(--fs-sm); flex: 1 1 auto; min-width: 0; white-space: normal; line-height: 1.2; }
   .builder-bar { padding: var(--s-2) var(--s-3); gap: var(--s-2); }
   #app .bar-actions > button.ghost + button:not(.ghost) { margin-left: auto; }
 }
