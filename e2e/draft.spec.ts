@@ -221,7 +221,7 @@ test('the filter offers a row per item tag and shows the pressed value', async (
   await expect(row('side')).toHaveText(['All', 'nato', 'pact']);
   await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR', 'BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('side').getByText('pact', { exact: true }).click();
-  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
+  await expect(row('nation').and(alice.locator(':enabled'))).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('nation').getByText('USSR', { exact: true }).click();
 
   expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
@@ -299,4 +299,19 @@ test('a long filter row keeps its scroll and focus when a value is pressed on a 
   await expect(nations.getByRole('button', { name: 'VE', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect((await row()).left).toBeGreaterThan(100);
   await expect(nations.getByRole('button', { name: 'VE', exact: true })).toBeFocused();
+});
+
+test('nation buttons stay in place when a side is pressed', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const row = (key: string) => alice.getByRole('group', { name: `Filter by ${key}` }).getByRole('button');
+  const places = () => row('nation').evaluateAll((bs) => bs.map((b) => `${b.textContent}@${Math.round(b.getBoundingClientRect().left)},${Math.round(b.getBoundingClientRect().top)}`));
+  const before = await places();
+
+  await row('side').getByText('nato', { exact: true }).click();
+  await expect(row('nation').getByText('USSR', { exact: true })).toBeDisabled();
+  const onNato = await places();
+  await row('side').getByText('pact', { exact: true }).click();
+  await expect(row('nation').getByText('US', { exact: true })).toBeDisabled();
+
+  expect([onNato, await places()]).toEqual([before, before]);
 });

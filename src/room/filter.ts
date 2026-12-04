@@ -6,10 +6,11 @@ export interface OptionFilter {
   tags: Record<string, string>;
 }
 
-/** One row of filter buttons: a tag key, the values to offer and the chosen one still among them. */
+/** One row of filter buttons: a tag key, all its values, those with items under the rows above, and the chosen one still open. */
 export interface FilterRow {
   key: string;
   values: string[];
+  open: string[];
   active: string | null;
 }
 
@@ -20,7 +21,7 @@ const itemsOf = (preset: Preset, turn: Turn) => (turn.action === 'choose' ? [] :
 
 /**
  * One row per tag key the listed items carry with at least two values, the preset's own tag first, then in the order the
- * keys first appear. Values keep the pool's order, so buttons do not move between steps; each row offers only the values left by the active choices of the rows above it.
+ * keys first appear. Every value stays in pool order, so buttons never move; a row's open values are those left by the active choices of the rows above it.
  */
 export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Record<string, string>): FilterRow[] {
   const shown = new Set(ids);
@@ -28,11 +29,13 @@ export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Reco
   const keys = [...new Set([...(preset.tagging.tag ? [preset.tagging.tag] : []), ...listed.flatMap((i) => Object.keys(i.tags ?? {}))])];
   const rows: FilterRow[] = [];
   let left = listed;
+  const valuesOf = (items: typeof listed, key: string) => [...new Set(items.flatMap((i) => (i.tags?.[key] ? [i.tags[key]] : [])))];
   for (const key of keys) {
-    const values = [...new Set(left.flatMap((i) => (i.tags?.[key] ? [i.tags[key]] : [])))];
+    const values = valuesOf(listed, key);
     if (values.length < 2) continue;
-    const active = values.includes(tags[key]) ? tags[key] : null;
-    rows.push({ key, values, active });
+    const open = valuesOf(left, key);
+    const active = open.includes(tags[key]) ? tags[key] : null;
+    rows.push({ key, values, open, active });
     if (active !== null) left = left.filter((i) => i.tags?.[key] === active);
   }
   return rows;

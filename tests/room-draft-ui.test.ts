@@ -140,6 +140,15 @@ describe('item filter', () => {
     expect([[...root.querySelectorAll('.items-heading')].map((h) => h.textContent), tiles(root)]).toEqual([['PACT · this step'], ['tank']]);
   });
 
+  it('keeps every nation and greys the other side', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    press(root, 'nato');
+
+    const row = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Filter by nation"] button')];
+    expect([row.map((b) => b.textContent), row.map((b) => b.disabled)]).toEqual([['All', 'US', 'UK', 'USSR', 'DDR'], [false, false, false, true, true]]);
+  });
+
   it('clears a nation choice when the side changes, so it does not come back', async () => {
     const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
 

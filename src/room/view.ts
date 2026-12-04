@@ -215,7 +215,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     const focusAt = focused && { key: focused.parentElement!.dataset.key, label: focused.textContent };
     rowsEl.replaceChildren(...rows.map((r) => {
       const group = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
-        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active) })));
+        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active), disabled: v !== null && !r.open.includes(v) })));
       group.dataset.key = r.key;
       return h('div', { className: 'filter-row' }, h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }), group);
     }));
