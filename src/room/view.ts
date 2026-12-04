@@ -201,6 +201,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
+  // The first row (the preset's main tag, else the first tag the items carry; WARNO: side) is a joined switch, the others pills, so the rows read differently.
   const filterBar = (rows: FilterRow[]) => {
     // A choice narrows the rows below it, so changing it drops their choices instead of leaving them to come back later.
     const pick = (key: string, value: string | null) => {
@@ -213,8 +214,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     const scrolls = new Map(groups().map((g) => [g.dataset.key, g.scrollLeft]));
     const focused = rowsEl.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const focusAt = focused && { key: focused.parentElement!.dataset.key, label: focused.textContent };
-    rowsEl.replaceChildren(...rows.map((r) => {
-      const group = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
+    rowsEl.replaceChildren(...rows.map((r, i) => {
+      const group = h('div', { className: `faction-tabs ${i === 0 ? 'switch' : 'pills'}`, role: 'group', ariaLabel: `Filter by ${r.key}` },
         ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active), disabled: v !== null && !r.open.includes(v) })));
       group.dataset.key = r.key;
       return h('div', { className: 'filter-row' }, h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }), group);

@@ -9,7 +9,7 @@ On desktop, pressing NATO or PACT makes the Nation buttons slide sideways: the r
 ## Goals
 
 1. **Nothing moves when a filter is pressed (every width).** A row keeps every value its key has among the step's listed items, in pool order. Values with no items under the rows above it are greyed and cannot be pressed (`disabled`), instead of being removed. The rows above narrow the rows below, as now; changing a row still clears the rows below it.
-2. **Side and Nation look different (every width).** The preset's main tag row (`tagging.tag`, WARNO: Side) is one joined segmented switch, `All | NATO | PACT`, with the pressed segment filled with the primary colour. Every other row (Nation) stays as separate, smaller pills; the pressed pill is outlined in the primary colour with a light tint, not filled. A preset without a main tag shows only pills.
+2. **Side and Nation look different (every width).** The first row (the preset's main tag `tagging.tag`, or else the first tag the items carry; WARNO: Side, also in presets without a side step) is one joined segmented switch, `All | NATO | PACT`, with the pressed segment filled with the primary colour. Every other row (Nation) stays as separate, smaller pills; the pressed pill is outlined in the primary colour with a light tint, not filled.
 3. **Tiles fade in after a filter change (every width).** When a filter button is pressed or the search text changes, the tiles shown fade in over about 150ms. Live updates (the opponent selecting, a turn change) do not replay it. No animation with `prefers-reduced-motion: reduce`.
 
 ## Non-goals

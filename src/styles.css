@@ -654,7 +654,15 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 .faction-tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; }
 #app .faction-tabs button.tab { margin: 0; border: 1px solid var(--line); border-radius: 999px; padding-inline: var(--s-3); color: var(--muted); text-transform: uppercase; font-size: 0.8125rem; }
 #app .faction-tabs button.tab:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
-#app .faction-tabs button.tab[aria-pressed='true'], #app .faction-tabs button.tab[aria-pressed='true']:hover { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+#app .faction-tabs button.tab:disabled { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
+.faction-tabs.switch { flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+#app .faction-tabs.switch button.tab { border: 0; padding-inline: var(--s-4); }
+#app .faction-tabs.switch button.tab + button.tab { box-shadow: inset 1px 0 0 var(--line); }
+#app .faction-tabs.switch button.tab[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true']:hover,
+#app .faction-tabs.switch button.tab[aria-pressed='true'] + button.tab { box-shadow: none; }
+#app .faction-tabs.switch button.tab[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true']:hover { background: var(--primary); color: var(--on-primary); }
+#app .faction-tabs.pills button.tab { padding-inline: var(--s-2); font-size: var(--fs-sm); }
+#app .faction-tabs.pills button.tab[aria-pressed='true'], #app .faction-tabs.pills button.tab[aria-pressed='true']:hover { background: var(--info-bg); border-color: var(--primary); color: var(--text); }
 @media (max-width: 40rem) {
   .filter-rows { flex: 1 1 100%; }
   .faction-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }

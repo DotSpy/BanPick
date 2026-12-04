@@ -149,6 +149,20 @@ describe('item filter', () => {
     expect([row.map((b) => b.textContent), row.map((b) => b.disabled)]).toEqual([['All', 'US', 'UK', 'USSR', 'DDR'], [false, false, false, true, true]]);
   });
 
+  it('draws the preset tag row as a switch and other rows as pills', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    expect([...root.querySelectorAll('.filter-row [role=group]')].map((g) => g.className)).toEqual(['faction-tabs switch', 'faction-tabs pills']);
+  });
+
+  it('draws the first row as the switch when the preset has no main tag', async () => {
+    const preset = nations([step('A', 'pick', 'divisions')]);
+    preset.tagging = { assignment: 'none' };
+    const { root } = await drafting(preset);
+
+    expect([...root.querySelectorAll('.filter-row [role=group]')].map((g) => g.className)).toEqual(['faction-tabs switch', 'faction-tabs pills']);
+  });
+
   it('clears a nation choice when the side changes, so it does not come back', async () => {
     const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
 

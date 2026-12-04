@@ -225,13 +225,15 @@ test('the filter offers a row per item tag and shows the pressed value', async (
   await row('nation').getByText('USSR', { exact: true }).click();
 
   expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
-  const filled = () => alice.evaluate(() => {
+  // The side switch fills its pressed segment; a pressed nation pill is only outlined in the primary colour.
+  const looks = () => alice.evaluate(() => {
     const probe = document.body.appendChild(Object.assign(document.createElement('span'), { style: 'background: var(--primary)' }));
     const primary = getComputedStyle(probe).backgroundColor;
     probe.remove();
-    return [...document.querySelectorAll('.filter-row button')].filter((b) => getComputedStyle(b).backgroundColor === primary).map((b) => b.textContent);
+    const pressed = [...document.querySelectorAll('.filter-row button[aria-pressed=true]')].map((b) => getComputedStyle(b));
+    return pressed.map((c) => [c.backgroundColor === primary, c.borderTopColor === primary]);
   });
-  await expect.poll(filled).toEqual(['pact', 'USSR']);
+  await expect.poll(looks).toEqual([[true, false], [false, true]]);
 });
 
 test('the order strip is one row on a 390px phone and follows the turn', async ({ page, player }) => {

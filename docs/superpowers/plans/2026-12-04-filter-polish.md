@@ -20,7 +20,7 @@
 ## Review Focus
 
 - A nation chosen, then the side pressed: nation buttons keep their x positions and the chosen nation is cleared (pinned in Task 1's e2e).
-- A preset with no main tag (`tagging.tag` unset) but tagged items: every row is pills, none is a switch (pinned in Task 2's unit test).
+- A preset with no main tag (`tagging.tag` unset) but tagged items (WARNO Open/Bo3/Bo2): the first row is the switch (pinned in Task 2's unit test).
 - The opponent selecting a tile after a filter press: the tiles do not fade again (pinned in Task 3's unit test).
 - A greyed value at a phone width: still 44px tall and inside the scrolling row (checked in Task 2's screenshots).
 - Search typed while a side is pressed: tiles fade, the rows do not change (pinned in Task 3's unit test).
