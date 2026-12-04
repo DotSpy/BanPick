@@ -195,12 +195,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let lastStep = -1;
   let afterRender = () => {};
   let restoreRows = () => {};
-  // Set by the filter controls so only their redraw fades the tiles in, not a live update.
-  let filtered = false;
   let activeChip = -1;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
-  const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; filtered = true; render(); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(true); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
   // The first row (the preset's main tag, else the first tag the items carry; WARNO: side) is a joined switch, the others pills, so the rows read differently.
@@ -209,8 +207,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     const pick = (key: string, value: string | null) => {
       const above = rows.slice(0, rows.findIndex((r) => r.key === key)).filter((r) => r.active !== null);
       filter = { ...filter, tags: { ...Object.fromEntries(above.map((r) => [r.key, r.active!])), ...(value === null ? {} : { [key]: value }) } };
-      filtered = true;
-      render();
+      render(true);
     };
     // The rows are rebuilt on every update: carry each row's sideways scroll and the focused button over, as the strip and search box keep theirs.
     const groups = () => [...rowsEl.querySelectorAll<HTMLElement>('.faction-tabs')];
@@ -238,9 +235,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     if (timerEl) timerEl.textContent = left === null ? '' : `${left}s`;
   };
 
-  function render() {
-    const fade = filtered;
-    filtered = false;
+  /** Draws the room; `fade` is set only by the filter controls, so live updates do not replay the tiles' fade-in. */
+  function render(fade = false) {
     afterRender = () => {};
     const s = room.state;
     if (!s) {
@@ -389,7 +385,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   });
   resized?.observe(order);
 
-  const unsubscribe = room.subscribe(render);
+  const unsubscribe = room.subscribe(() => render());
   const clock = setInterval(() => {
     void room.tick();
     showTimer();

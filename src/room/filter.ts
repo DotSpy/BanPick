@@ -33,7 +33,7 @@ export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Reco
   for (const key of keys) {
     const values = valuesOf(listed, key);
     if (values.length < 2) continue;
-    const open = valuesOf(left, key);
+    const open = left === listed ? values : valuesOf(left, key);
     const active = open.includes(tags[key]) ? tags[key] : null;
     rows.push({ key, values, open, active });
     if (active !== null) left = left.filter((i) => i.tags?.[key] === active);
