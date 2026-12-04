@@ -31,7 +31,7 @@ describe('recent drafts', () => {
     const s = memory();
     rememberDraft({ ...draft('a'), side: 'B' }, s, NOW);
 
-    expect(rememberDraft(draft('a', NOW + 5), s, NOW)[0]).toEqual({ ...draft('a', NOW + 5), side: 'B' });
+    expect(rememberDraft(draft('a', NOW + 5), s, NOW)[0]).toEqual({ ...draft('a', NOW + 5), side: 'B', since: NOW });
   });
 
   it('keeps only the last ten', () => {
@@ -49,12 +49,20 @@ describe('recent drafts', () => {
     expect(loadDrafts(s, NOW).map((d) => d.roomId)).toEqual(['new']);
   });
 
+  it('drops a room 92 days after this browser first saw it, even when reopened since', () => {
+    const s = memory();
+    rememberDraft(draft('a', NOW - DRAFT_TTL_MS), s, NOW - DRAFT_TTL_MS);
+    rememberDraft(draft('a', NOW - 1000), s, NOW - 1000);
+
+    expect(loadDrafts(s, NOW)).toEqual([]);
+  });
+
   it('ignores corrupt stored data', () => {
     expect(loadDrafts(memory('{not json'), NOW)).toEqual([]);
   });
 
   it('ignores stored entries with missing or wrong fields', () => {
-    const good = { ...draft('a'), side: null };
+    const good = { ...draft('a'), side: null, since: NOW };
     const s = memory(JSON.stringify([1, null, { roomId: 'x' }, { ...good, side: 'C' }, good]));
 
     expect(loadDrafts(s, NOW)).toEqual([good]);
@@ -91,6 +99,6 @@ describe('trackRoom', () => {
     const taken = loadDrafts(s, NOW)[0].side;
     room.role = 'spec'; room.emit();
 
-    expect([before, taken, loadDrafts(s, NOW)[0]]).toEqual([null, 'B', { roomId: 'r', presetRef: 'p', name: 'N', side: 'B', at: NOW }]);
+    expect([before, taken, loadDrafts(s, NOW)[0]]).toEqual([null, 'B', { roomId: 'r', presetRef: 'p', name: 'N', side: 'B', at: NOW, since: NOW }]);
   });
 });

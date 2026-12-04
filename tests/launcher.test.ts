@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import { mountLauncher } from '../src/launcher';
+import type { RecentDraft } from '../src/recent';
 import { makePreset, step } from './fixtures';
 
 const click = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
@@ -142,7 +143,7 @@ describe('launcher, recently used', () => {
   ];
   const NOW = new Date(2026, 11, 4, 18, 0).getTime();
   const at = (...d: [number, number, number, number?, number?]) => new Date(...d).getTime();
-  const drafts = (...list: object[]) => memory({ 'banpick-recent-drafts': JSON.stringify(list) });
+  const drafts = (...list: Omit<RecentDraft, 'since'>[]) => memory({ 'banpick-recent-drafts': JSON.stringify(list.map((d) => ({ ...d, since: d.at }))) });
   const mount = (storage = memory(), opened: string[] = []) => {
     const root = document.createElement('div');
     mountLauncher(root, { groups: [{ label: 'All', presets: entries }], base: 'http://h/', newId: () => 'fresh', onEditCopy: () => {}, builder: document.createElement('div'), storage, open: (u) => opened.push(u), now: () => NOW });

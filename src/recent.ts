@@ -6,13 +6,13 @@ const MAX_RECENT = 10;
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 type Side = 'A' | 'B';
 
-/** A draft this browser opened; `side` is null while it only watched. */
-export interface RecentDraft { roomId: string; presetRef: string; name: string; side: Side | null; at: number }
+/** A draft this browser opened: `at` is the last visit, `since` the first, and `side` is null while it only watched. */
+export interface RecentDraft { roomId: string; presetRef: string; name: string; side: Side | null; at: number; since: number }
 
 const isDraft = (x: unknown): x is RecentDraft => {
   const d = x as RecentDraft | null;
   return !!d && typeof d.roomId === 'string' && typeof d.presetRef === 'string' && typeof d.name === 'string'
-    && (d.side === null || d.side === 'A' || d.side === 'B') && typeof d.at === 'number';
+    && (d.side === null || d.side === 'A' || d.side === 'B') && typeof d.at === 'number' && typeof d.since === 'number';
 };
 
 const read = (storage: Store): RecentDraft[] => {
@@ -32,16 +32,16 @@ const write = (list: RecentDraft[], storage: Store) => {
   }
 };
 
-/** Drafts opened last, newest first, without those whose rooms are already deleted. */
+/** Drafts opened last, newest first; rooms are deleted DRAFT_TTL_MS after creation, so age counts from the first visit. */
 export function loadDrafts(storage: Store = localStorage, now = Date.now()): RecentDraft[] {
-  return read(storage).filter((d) => now - d.at < DRAFT_TTL_MS).slice(0, MAX_RECENT);
+  return read(storage).filter((d) => now - d.since < DRAFT_TTL_MS).slice(0, MAX_RECENT);
 }
 
-/** Moves the room's entry to the front, keeping a side it already knew, and returns the new list. */
-export function rememberDraft(entry: Omit<RecentDraft, 'side'> & { side?: Side | null }, storage: Store = localStorage, now = Date.now()): RecentDraft[] {
+/** Moves the room's entry to the front, keeping the side and first visit it already knew, and returns the new list. */
+export function rememberDraft(entry: Omit<RecentDraft, 'side' | 'since'> & { side?: Side | null }, storage: Store = localStorage, now = Date.now()): RecentDraft[] {
   const list = loadDrafts(storage, now);
-  const side = entry.side ?? list.find((d) => d.roomId === entry.roomId)?.side ?? null;
-  const next = [{ ...entry, side }, ...list.filter((d) => d.roomId !== entry.roomId)].slice(0, MAX_RECENT);
+  const known = list.find((d) => d.roomId === entry.roomId);
+  const next = [{ ...entry, side: entry.side ?? known?.side ?? null, since: known?.since ?? entry.at }, ...list.filter((d) => d.roomId !== entry.roomId)].slice(0, MAX_RECENT);
   write(next, storage);
   return next;
 }
@@ -55,7 +55,7 @@ export function setDraftSide(roomId: string, side: Side, storage: Store = localS
 }
 
 /** Records an opened room, then the side this browser takes in it; leaving the seat keeps the last side. */
-export function trackRoom(room: { role: string; subscribe(fn: () => void): unknown }, entry: Omit<RecentDraft, 'side' | 'at'>, storage: Store = localStorage, now: () => number = Date.now) {
+export function trackRoom(room: { role: string; subscribe(fn: () => void): unknown }, entry: Omit<RecentDraft, 'side' | 'at' | 'since'>, storage: Store = localStorage, now: () => number = Date.now) {
   rememberDraft({ ...entry, at: now() }, storage, now());
   const update = () => { if (room.role === 'A' || room.role === 'B') setDraftSide(entry.roomId, room.role, storage); };
   update();
