@@ -28,6 +28,14 @@ export function makePreset(steps: Step[], over: Partial<Preset> = {}): Preset {
   };
 }
 
+/** Divisions with a side and a nation each, as in the WARNO data. */
+export const nationDivisions = () => [
+  { id: 'cav', name: 'cav', tags: { side: 'nato', nation: 'US' } },
+  { id: 'ranger', name: 'ranger', tags: { side: 'nato', nation: 'UK' } },
+  { id: 'gd', name: 'gd', tags: { side: 'pact', nation: 'USSR' } },
+  { id: 'tank', name: 'tank', tags: { side: 'pact', nation: 'DDR' } },
+];
+
 export const sideTagging = (sameTag: 'allow' | 'forbid' = 'forbid'): Preset['tagging'] => ({
   assignment: 'chosen',
   tag: 'side',

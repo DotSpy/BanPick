@@ -213,3 +213,90 @@ test('captain names show in the room line and history', async ({ page, player })
     await expect(entries.nth(1)).toHaveText(/^Bob:/);
   }
 });
+
+test('the filter offers a row per item tag and shows the pressed value', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const row = (key: string) => alice.getByRole('group', { name: `Filter by ${key}` }).getByRole('button');
+
+  await expect(row('side')).toHaveText(['All', 'nato', 'pact']);
+  await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR', 'BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR', 'CZ', 'POL', 'CUB', 'VE']);
+  await row('side').getByText('pact', { exact: true }).click();
+  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
+  await row('nation').getByText('USSR', { exact: true }).click();
+
+  expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
+  const filled = () => alice.evaluate(() => {
+    const probe = document.body.appendChild(Object.assign(document.createElement('span'), { style: 'background: var(--primary)' }));
+    const primary = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll('.filter-row button')].filter((b) => getComputedStyle(b).backgroundColor === primary).map((b) => b.textContent);
+  });
+  await expect.poll(filled).toEqual(['pact', 'USSR']);
+});
+
+test('the order strip is one row on a 390px phone and follows the turn', async ({ page, player }) => {
+  const { alice, bob } = await draftRoom(page, player, 'nations');
+  await alice.setViewportSize({ width: 390, height: 844 });
+  const strip = () => alice.evaluate(() => {
+    const ol = document.querySelector('ol.timeline')!;
+    const box = ol.getBoundingClientRect();
+    const chip = ol.querySelector('[aria-current=step]')!.getBoundingClientRect();
+    return { height: box.height, overflows: ol.scrollWidth > ol.clientWidth, left: ol.scrollLeft, inView: chip.left >= box.left - 1 && chip.right <= box.right + 1, page: document.documentElement.scrollWidth, y: window.scrollY };
+  });
+  const first = await strip();
+  expect([first.height < 120, first.overflows, first.page <= 390]).toEqual([true, true, true]);
+
+  const names = ['Us 1', 'Us 2', 'Uk 1', 'Uk 2', 'Su 1', 'Su 2', 'Su 3'];
+  for (const [i, name] of names.entries()) {
+    const y = await alice.evaluate(() => window.scrollY);
+    await act(i % 2 ? bob : alice, name);
+    await expect(alice.locator('.turn')).toHaveAttribute('data-step', String(i + 2));
+    await expect.poll(async () => (await strip()).inView).toBe(true);
+    expect(await alice.evaluate(() => window.scrollY)).toBe(y);
+  }
+
+  // A swipe back to the start, then a live update that is not a turn change (Bob selects): the strip is redrawn and stays put.
+  await alice.locator('ol.timeline').hover();
+  await alice.mouse.wheel(-3000, 0);
+  await expect.poll(async () => (await strip()).left).toBe(0);
+  await alice.evaluate(() => document.querySelectorAll<HTMLElement>('ol.timeline > li').forEach((li) => (li.dataset.old = '')));
+  await tile(bob, 'Dd 1').click();
+  await expect(alice.locator('ol.timeline > li[data-old]')).toHaveCount(0);
+  expect((await strip()).left).toBe(0);
+  await bob.getByRole('button', { name: 'Confirm Dd 1' }).click();
+  await expect.poll(async () => (await strip()).inView).toBe(true);
+});
+
+test('the order strip centres the active step when the screen turns narrow', async ({ page, player }) => {
+  const { alice, bob } = await draftRoom(page, player, 'nations');
+  for (const [i, name] of ['Us 1', 'Us 2', 'Uk 1', 'Uk 2', 'Su 1', 'Su 2', 'Su 3'].entries()) {
+    await act(i % 2 ? bob : alice, name);
+    await expect(alice.locator('.turn')).toHaveAttribute('data-step', String(i + 2));
+  }
+
+  await alice.setViewportSize({ width: 390, height: 844 });
+
+  await expect.poll(() => alice.evaluate(() => {
+    const ol = document.querySelector('ol.timeline')!;
+    const box = ol.getBoundingClientRect();
+    const chip = ol.querySelector('[aria-current=step]')!.getBoundingClientRect();
+    return [chip.left >= box.left - 1 && chip.right <= box.right + 1, ol.hasAttribute('data-fade')];
+  })).toEqual([true, true]);
+});
+
+test('a long filter row keeps its scroll and focus when a value is pressed on a 390px phone', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  await alice.setViewportSize({ width: 390, height: 844 });
+  const nations = alice.getByRole('group', { name: 'Filter by nation' });
+  const row = () => nations.evaluate((g) => ({ left: g.scrollLeft, overflows: g.scrollWidth > g.clientWidth, page: document.documentElement.scrollWidth }));
+  expect(await row()).toMatchObject({ overflows: true, page: 390 });
+
+  await nations.hover();
+  await alice.mouse.wheel(3000, 0);
+  await expect.poll(async () => (await row()).left).toBeGreaterThan(100);
+  await nations.getByRole('button', { name: 'VE', exact: true }).click();
+
+  await expect(nations.getByRole('button', { name: 'VE', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect((await row()).left).toBeGreaterThan(100);
+  await expect(nations.getByRole('button', { name: 'VE', exact: true })).toBeFocused();
+});

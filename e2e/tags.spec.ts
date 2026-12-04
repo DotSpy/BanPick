@@ -4,7 +4,7 @@ import { expect, test } from './support/test';
 
 const headings = (page: Page) => page.locator('.items-heading');
 const offSide = (page: Page) => page.locator('.items-heading:not(.current) + .items button');
-const groupTab = (page: Page, name: string) => page.getByRole('group', { name: 'Filter by group' }).getByRole('button', { name, exact: true });
+const groupTab = (page: Page, name: string) => page.getByRole('group', { name: 'Filter by side' }).getByRole('button', { name, exact: true });
 
 type Side = 'NATO' | 'PACT';
 /** Turn line, who acts, what, and the side that step acts on, with Alice on NATO and Bob on PACT. */
@@ -53,12 +53,12 @@ test("restrict tag: bans hit the opponent's side, picks your own", async ({ page
   expect(await titles(alice.locator('.items button:not([disabled])'))).toEqual(['N 2', 'N 3']);
 });
 
-test("two sections, captain's ban side first, fixed across steps", async ({ page, player }) => {
+test("two sections, the current step's side first for both captains", async ({ page, player }) => {
   const room = await sidesRoom(page, player);
   for (const [line, actor, item, current] of STEPS) {
+    const order: Side[] = current === 'NATO' ? ['NATO', 'PACT'] : ['PACT', 'NATO'];
     for (const p of [room.alice, room.bob]) await expect(turn(p)).toHaveText(line);
-    await expect(headings(room.alice)).toHaveText(sectionHeadings(['PACT', 'NATO'], current));
-    await expect(headings(room.bob)).toHaveText(sectionHeadings(['NATO', 'PACT'], current));
+    for (const p of [room.alice, room.bob]) await expect(headings(p)).toHaveText(sectionHeadings(order, current));
     await act(room[actor], item);
   }
 });
@@ -72,7 +72,7 @@ test('the other section is greyed and never clickable', async ({ page, player })
   }
   await act(alice, 'P 1');
   await expect(turn(alice)).toHaveText('Bob to ban divs');
-  await expect(headings(alice).first()).toHaveText('PACT · not this step');
+  await expect(headings(alice)).toHaveText(['NATO · this step', 'PACT · not this step']);
   await expect(tile(alice, 'P 1')).toHaveClass(/banned/);
   await expect(tile(alice, 'P 1')).toBeDisabled();
   for (const name of ['P 2', 'P 3']) await expect(tile(alice, name)).toHaveClass(/off-side/);

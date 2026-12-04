@@ -6,7 +6,7 @@ import { finishedView } from '../results-view';
 import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
 import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, TEAMS, shownList, sideSections, visibleHistory } from '../rules';
-import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
+import { filterIds, filterRows, SEARCH_FROM, type FilterRow, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
 import { captainsOf, heldByFlip, nameOf as captainName } from '../captains';
 import { flipPending } from '../flip';
@@ -175,7 +175,10 @@ function nameForm(room: RoomPort) {
 
 /** Renders the draft room and keeps it live. Returns a dispose function. */
 export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number = Date.now, link: string = location.href): () => void {
-  const content = h('div');
+  // The order strip stays the same element across updates, so on phones its sideways scroll survives them; only its chips are replaced.
+  const order = h('ol', { className: 'timeline', ariaLabel: 'Pick and ban order', hidden: true });
+  const rest = h('div');
+  const content = h('div', {}, order, rest);
   const nameBox = nameForm(room);
   const share = shareRow(link);
   const head = h('div', { className: 'room-head' });
@@ -188,17 +191,39 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const watchButton = btn('Watch', () => { watching = true; render(); }, { className: 'secondary' });
   nameBox.el.append(watchButton);
   let timerEl: HTMLElement | null = null;
-  let filter: OptionFilter = { query: '', tab: null };
+  let filter: OptionFilter = { query: '', tags: {} };
   let lastStep = -1;
   let afterRender = () => {};
-  // The search box, tab row and log are created once so typing, focus and the log's open state survive live updates.
+  let restoreRows = () => {};
+  let activeChip = -1;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
-  const tabRow = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: 'Filter by group' });
-  const filterEl = h('div', { className: 'filter' }, search, tabRow);
-  const filterBar = (tabs: string[]) => {
-    const pick = (tab: string | null) => { filter = { ...filter, tab }; render(); };
-    const active = tabs.includes(filter.tab ?? '') ? filter.tab : null;
-    tabRow.replaceChildren(...(tabs.length ? [null, ...tabs] : []).map((t) => h('button', { type: 'button', className: 'tab', textContent: t ?? 'All', ariaPressed: String(t === active), onclick: () => pick(t) })));
+  const rowsEl = h('div', { className: 'filter-rows' });
+  const filterEl = h('div', { className: 'filter' }, search, rowsEl);
+  const filterBar = (rows: FilterRow[]) => {
+    // A choice narrows the rows below it, so changing it drops their choices instead of leaving them to come back later.
+    const pick = (key: string, value: string | null) => {
+      const above = rows.slice(0, rows.findIndex((r) => r.key === key)).filter((r) => r.active !== null);
+      filter = { ...filter, tags: { ...Object.fromEntries(above.map((r) => [r.key, r.active!])), ...(value === null ? {} : { [key]: value }) } };
+      render();
+    };
+    // The rows are rebuilt on every update: carry each row's sideways scroll and the focused button over, as the strip and search box keep theirs.
+    const groups = () => [...rowsEl.querySelectorAll<HTMLElement>('.faction-tabs')];
+    const scrolls = new Map(groups().map((g) => [g.dataset.key, g.scrollLeft]));
+    const focused = rowsEl.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const focusAt = focused && { key: focused.parentElement!.dataset.key, label: focused.textContent };
+    rowsEl.replaceChildren(...rows.map((r) => {
+      const group = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
+        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active) })));
+      group.dataset.key = r.key;
+      return h('div', { className: 'filter-row' }, h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }), group);
+    }));
+    restoreRows = () => {
+      for (const g of groups()) g.scrollLeft = scrolls.get(g.dataset.key) ?? 0;
+      const row = focusAt && groups().find((g) => g.dataset.key === focusAt.key);
+      [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent === focusAt!.label)?.focus({ preventScroll: true });
+    };
     return filterEl;
   };
   const logList = h('ol', { className: 'history' });
@@ -206,7 +231,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const log = h('details', { className: 'log' }, logSummary, logList);
   const showTimer = () => {
     const left = room.state ? secondsLeft(room.state, now()) : null;
-    if (timerEl) timerEl.textContent = left === null ? '' : ` · ${left}s`;
+    if (timerEl) timerEl.textContent = left === null ? '' : `${left}s`;
   };
 
   function render() {
@@ -217,7 +242,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       share.hidden = true;
       head.replaceChildren();
       seats.replaceChildren();
-      content.replaceChildren(h('p', { textContent: room.integrity ?? 'Connecting…' }));
+      order.hidden = true;
+      rest.replaceChildren(h('p', { textContent: room.integrity ?? 'Connecting…' }));
       return;
     }
     const viewer = room.role === 'spec' ? null : room.role;
@@ -251,7 +277,9 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     seats.replaceChildren(...(!inLobby ? [] : seated ? TEAMS.map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
     flip.sync();
 
-    const body: Node[] = [timeline(s.preset, s, viewer)];
+    order.hidden = false;
+    order.replaceChildren(...timeline(s.preset, s, viewer).childNodes);
+    const body: Node[] = [];
     if (room.integrity) body.push(h('p', { className: 'integrity', textContent: room.integrity }));
     if (room.notice) body.push(h('p', { className: 'notice', textContent: room.notice }));
 
@@ -260,7 +288,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       timerEl = h('span', { className: 'timer' });
       showTimer();
       const mode = s.pausing ? 'paused' : s.confirm ? 'confirming' : myTurn ? 'mine' : 'waiting';
-      const turnEl = h('p', { className: `turn ${mode} ${turn.action}` }, h('span', { role: 'status', textContent: status }), timerEl);
+      const turnEl = h('p', { className: `turn ${mode} ${turn.action}` }, h('span', { role: 'status', textContent: status }), secondsLeft(s, now()) === null ? '' : ' ', timerEl);
       turnEl.dataset.step = String(s.turnIndex + 1);
       body.push(turnEl);
       if (viewer && !myTurn && !s.confirm && !s.pausing) body.push(h('p', { className: 'hint', textContent: `Waiting for ${s.teams[turn.team].name}…` }));
@@ -271,15 +299,16 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const seen = visibleHistory(s, turn, viewer);
       const shown = shownList(s, turn, seen);
       if (turn.step !== lastStep) {
-        filter = { query: '', tab: null };
+        filter = { query: '', tags: {} };
         search.value = '';
         lastStep = turn.step;
       }
-      const sections = sideSections(s, turn, seen, viewer);
-      const tabs = sections ? sections.map((x) => x.tag) : tabValues(s.preset, turn, shown);
-      const total = sections ? sections.reduce((n, x) => n + x.ids.length, 0) : shown.length;
+      const sections = sideSections(s, turn, seen);
+      const listed = sections ? sections.flatMap((x) => x.ids) : shown;
+      const rows = filterRows(s.preset, turn, listed, filter.tags);
       const refocus = document.activeElement === search;
-      if (tabs.length || total > SEARCH_FROM) body.push(filterBar(tabs));
+      restoreRows = () => {};
+      if (rows.length || listed.length > SEARCH_FROM) body.push(filterBar(rows));
       const sel = room.selection;
       const grid = (ids: string[], size: number, offSide: boolean) => {
         const tiles = ids.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide));
@@ -288,20 +317,24 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       };
       let matched = 0;
       if (sections) {
-        const tab = tabs.includes(filter.tab ?? '') ? filter.tab : null;
-        for (const sec of sections.filter((x) => tab === null || x.tag === tab)) {
-          const ids = filterIds(s.preset, turn, sec.ids, { query: filter.query, tab: null });
+        const narrowed = rows.some((r) => r.active !== null);
+        for (const sec of sections) {
+          const ids = filterIds(s.preset, turn, sec.ids, filter, rows);
+          if (narrowed && !ids.length) continue;
           matched += ids.length;
           body.push(h('h3', { className: `items-heading${sec.current ? ' current' : ''}`, textContent: `${sec.tag.toUpperCase()} · ${sec.current ? 'this step' : 'not this step'}` }), grid(ids, sec.ids.length, !sec.current));
         }
       } else {
-        const options = filterIds(s.preset, turn, shown, filter);
+        const options = filterIds(s.preset, turn, shown, filter, rows);
         matched = options.length;
         body.push(grid(options, shown.length, false));
       }
       if (!matched) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));
       if (myTurn && sel) body.push(btn(sel.random ? 'Confirm random pick' : `Confirm ${nameOf(s, turn, sel.itemId)}`, () => void room.act(sel.itemId), { className: `commit ${turn.action}` }));
-      afterRender = () => refocus && search.focus();
+      afterRender = () => {
+        restoreRows();
+        if (refocus) search.focus();
+      };
     } else if (!inLobby) {
       body.push(...finishedView(s, viewer));
     }
@@ -316,9 +349,39 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     }));
     logSummary.textContent = `Log (${s.history.length})`;
     if (s.history.length) body.push(log);
-    content.replaceChildren(...body);
+    rest.replaceChildren(...body);
+    followTurn();
     afterRender();
   }
+
+  const fade = () => {
+    const start = order.scrollLeft > 1;
+    const end = order.scrollLeft + order.clientWidth < order.scrollWidth - 1;
+    if (start || end) order.dataset.fade = start && end ? 'both' : start ? 'start' : 'end';
+    else delete order.dataset.fade;
+  };
+  order.addEventListener('scroll', fade, { passive: true });
+
+  /** Centres the active chip when it changes, or at once when `jump`; a swipe in between is left alone. */
+  function followTurn(jump = false) {
+    const chips = [...order.children] as HTMLElement[];
+    const active = chips.findIndex((c) => c.hasAttribute('aria-current'));
+    if (active !== -1 && (jump || active !== activeChip)) {
+      const chip = chips[active];
+      const smooth = !jump && activeChip !== -1 && !reducedMotion?.matches;
+      order.scrollTo?.({ left: chip.offsetLeft - order.offsetLeft - (order.clientWidth - chip.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    }
+    activeChip = active;
+    fade();
+  }
+  // Turning a phone or narrowing the window can make the strip scroll where it did not before: centre again, without a slide.
+  let stripWidth = 0;
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (order.clientWidth === stripWidth) return;
+    stripWidth = order.clientWidth;
+    followTurn(true);
+  });
+  resized?.observe(order);
 
   const unsubscribe = room.subscribe(render);
   const clock = setInterval(() => {
@@ -328,6 +391,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   }, 1000);
   render();
   return () => {
+    resized?.disconnect();
     clearInterval(clock);
     unsubscribe();
   };

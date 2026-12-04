@@ -35,7 +35,7 @@ test('a timer runs out and commits the selected item', async ({ page, player }) 
   await aliceTimesOutOnH2(alice, all);
   const seconds = (await turnLog(alice))
     .filter((l) => l.startsWith('Alice to pick heroes|'))
-    .map((l) => Number(/· (\d+)s/.exec(l)?.[1]));
+    .map((l) => Number(/\|(\d+)s$/.exec(l)?.[1]));
   expect(seconds.length).toBeGreaterThan(0);
   expect(seconds.every((n) => Number.isInteger(n))).toBe(true);
   expect(seconds).toEqual([...seconds].sort((x, y) => y - x));

@@ -38,11 +38,11 @@ describe('whole pool in side sections', () => {
     expect(headings(await mount(a))).toEqual(['PACT · this step', 'NATO · not this step']);
   });
 
-  it('keeps that order while the opponent bans', async () => {
+  it('puts the step side first while the opponent bans', async () => {
     const { a, mount } = await sided();
     await a.act('gd');
 
-    expect(headings(await mount(a))).toEqual(['PACT · not this step', 'NATO · this step']);
+    expect(headings(await mount(a))).toEqual(['NATO · this step', 'PACT · not this step']);
   });
 
   it('greys the other side, keeping its ban cross', async () => {
@@ -63,10 +63,15 @@ describe('whole pool in side sections', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('orders the side tabs like the sections', async () => {
+  it('keeps the side tabs in pool order on every step', async () => {
     const { a, mount } = await sided();
+    const root = await mount(a);
+    const order = () => tabs(root).map((t) => t.textContent);
+    const first = order();
+    await a.act('gd');
+    await flush();
 
-    expect(tabs(await mount(a)).map((t) => t.textContent)).toEqual(['All', 'pact', 'nato']);
+    expect([first, order()]).toEqual([['All', 'nato', 'pact'], ['All', 'nato', 'pact']]);
   });
 
   it('shows only the chosen side section', async () => {

@@ -26,6 +26,7 @@ export type PresetKey =
   | 'random'
   | 'big'
   | 'sides'
+  | 'nations'
   | 'timed'
   | 'paused'
   | 'pauseStep'
@@ -68,6 +69,24 @@ export const presets: Record<PresetKey, Preset> = {
     step('B', 'pick', { pool: 'heroes', random: true }),
   ]),
   big: make('big', { heroes: { items: items('h', 40), scope: 'global' } }, [step('A', 'pick', { pool: 'heroes' }), step('B', 'pick', { pool: 'heroes' })]),
+  /** WARNO-like divisions tagged with a side and a nation, and no side step (as in the built-in WARNO presets). */
+  nations: make(
+    'nations',
+    {
+      divs: {
+        items: [
+          ...items('us', 4, { side: 'nato', nation: 'US' }),
+          ...items('uk', 4, { side: 'nato', nation: 'UK' }),
+          ...items('su', 4, { side: 'pact', nation: 'USSR' }),
+          ...items('dd', 4, { side: 'pact', nation: 'DDR' }),
+          // One division each, so the nation row is as long as WARNO's and overflows a phone
+          ...['BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR'].map((nation, k) => ({ id: `xn${k + 1}`, name: `Xn ${k + 1}`, tags: { side: 'nato', nation } })),
+          ...['CZ', 'POL', 'CUB', 'VE'].map((nation, k) => ({ id: `xp${k + 1}`, name: `Xp ${k + 1}`, tags: { side: 'pact', nation } })),
+        ],
+      },
+    },
+    Array.from({ length: 12 }, (_, i) => step(i % 2 ? 'B' : 'A', i < 4 ? 'ban' : 'pick', { pool: 'divs' })),
+  ),
   sides: make(
     'sides',
     {
