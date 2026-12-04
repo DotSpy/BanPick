@@ -13,12 +13,6 @@ import { poolSummary, stepSummary } from './summary';
 
 export type SaveResult = { ok: true; links: Link[]; presetId: string } | { ok: false; error: string };
 
-/** A preset the builder can start from ("Load from built-in"). */
-export interface Template {
-  label: string;
-  preset: Preset;
-}
-
 /** Runs after the browser has moved focus, so a re-render does not steal it from the field the user tabbed to. */
 const later = (fn: () => void) => void setTimeout(fn, 0);
 
@@ -58,7 +52,7 @@ const PAGE = 50;
  * Mounts the builder into `root`. `onSave` receives only validated presets.
  * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Copy preset link gives the short link.
  */
-export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, templates: Template[] = [], savedId: string | null = null) {
+export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null) {
   let preset = initial;
   let clean = JSON.stringify(initial);
   let savedAt: number | null = null;
@@ -393,14 +387,9 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     const minutes = savedAt === null ? 0 : Math.floor((Date.now() - savedAt) / 60000);
     const reason = !preset.name.trim() ? 'Enter a preset name to save' : problems ? `Fix ${problems} error${problems === 1 ? '' : 's'} to save` : '';
     const note = reason || (dirty ? 'Unsaved changes' : savedAt !== null ? `Saved ${minutes < 1 ? 'just now' : `${minutes} min ago`}` : '');
-    const load = templates.length
-      ? h('select', { ariaLabel: 'Load from built-in', onchange: (e: Event) => { const t = templates[Number((e.target as HTMLSelectElement).value)]; if (t) later(() => update(structuredClone(t.preset))); } },
-          h('option', { value: '', textContent: 'Load from built-in\u2026' }), ...templates.map((t, i) => h('option', { value: String(i), textContent: t.label })))
-      : '';
     bar.replaceChildren(
       h('span', { className: 'bar-note', textContent: note }),
       h('span', { className: 'bar-actions' },
-        load,
         btn('Reset', () => update(JSON.parse(clean)), { className: 'ghost', disabled: !dirty, title: 'Go back to the last saved or loaded version' }),
         btn('Copy preset link', () => void copyPresetLink(), { className: 'ghost' }),
         onSave ? btn('Save', () => valid && void save(valid), { disabled: !valid || !preset.name.trim(), title: reason }) : '',

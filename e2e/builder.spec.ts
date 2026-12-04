@@ -337,7 +337,7 @@ test('raw JSON: invalid keeps the form, valid replaces it; Copy JSON', async ({ 
   expect(copied).toMatchObject({ name: 'Replaced', steps: [{ team: 'A', action: 'pick' }, { team: 'B', action: 'pick' }] });
 });
 
-test('Reset and Load from built-in', async ({ page }) => {
+test('Reset', async ({ page }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Kept name');
   await save(page);
@@ -346,9 +346,6 @@ test('Reset and Load from built-in', async ({ page }) => {
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(nameBox(page)).toHaveValue('Kept name');
   await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
-
-  await page.getByRole('combobox', { name: 'Load from built-in' }).selectOption({ label: 'Captains Mode' });
-  await expect(nameBox(page)).toHaveValue('Captains Mode');
 });
 
 test('copy preset link: short while saved, long after an edit; both open the preset elsewhere', async ({ page, player }) => {
