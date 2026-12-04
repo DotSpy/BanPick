@@ -436,10 +436,14 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
 .tl.current { opacity: 1; box-shadow: 0 0 0 3px var(--focus); font-weight: 700; }
 .tl.pause { border: 2px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
 .tl.pause.done { opacity: 0.6; }
+/* Phones: the order is one swipeable row; the room view keeps the active chip in view */
 @media (max-width: 40rem) {
-  .timeline { grid-template-columns: 1fr; }
-  .tl { flex-direction: row; justify-content: flex-start; min-height: var(--tap); padding: var(--s-2) var(--s-3); text-align: left; }
-  .tl-body { flex: 1; }
+  .timeline { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 5px; margin-inline: -5px; }
+  .tl { flex: none; width: 5.5rem; min-height: 3.75rem; }
+  .tl-meta { display: none; }
+  .timeline[data-fade='end'] { mask-image: linear-gradient(to right, #000 80%, transparent); }
+  .timeline[data-fade='start'] { mask-image: linear-gradient(to left, #000 80%, transparent); }
+  .timeline[data-fade='both'] { mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent); }
 }
 
 /* Press-and-hold image preview */

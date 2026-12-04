@@ -191,6 +191,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let filter: OptionFilter = { query: '', tags: {} };
   let lastStep = -1;
   let afterRender = () => {};
+  // The order strip is rebuilt on every update; on phones it scrolls sideways, so its position is carried over and it only moves by itself when the active chip changes.
+  const strip = { left: 0, active: -1, goal: null as number | null };
   // The search box, tab row and log are created once so typing, focus and the log's open state survive live updates.
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
@@ -257,7 +259,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     seats.replaceChildren(...(!inLobby ? [] : seated ? TEAMS.map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
     flip.sync();
 
-    const body: Node[] = [timeline(s.preset, s, viewer)];
+    const order = timeline(s.preset, s, viewer);
+    const body: Node[] = [order];
     if (room.integrity) body.push(h('p', { className: 'integrity', textContent: room.integrity }));
     if (room.notice) body.push(h('p', { className: 'notice', textContent: room.notice }));
 
@@ -324,7 +327,35 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     logSummary.textContent = `Log (${s.history.length})`;
     if (s.history.length) body.push(log);
     content.replaceChildren(...body);
+    followTurn(order);
     afterRender();
+  }
+
+  function followTurn(ol: HTMLElement) {
+    const fade = () => {
+      const start = ol.scrollLeft > 1;
+      const end = ol.scrollLeft + ol.clientWidth < ol.scrollWidth - 1;
+      if (start || end) ol.dataset.fade = start && end ? 'both' : start ? 'start' : 'end';
+      else delete ol.dataset.fade;
+    };
+    ol.scrollLeft = strip.left;
+    const chips = [...ol.children] as HTMLElement[];
+    const active = chips.findIndex((c) => c.hasAttribute('aria-current'));
+    const smooth = strip.active !== -1 && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (active !== -1 && active !== strip.active) {
+      const chip = chips[active];
+      strip.goal = Math.min(Math.max(0, chip.offsetLeft - ol.offsetLeft - (ol.clientWidth - chip.offsetWidth) / 2), ol.scrollWidth - ol.clientWidth);
+      strip.active = active;
+    }
+    if (strip.goal !== null) ol.scrollTo?.({ left: strip.goal, behavior: smooth ? 'smooth' : 'auto' });
+    ol.addEventListener('scroll', () => {
+      strip.left = ol.scrollLeft;
+      if (strip.goal !== null && Math.abs(ol.scrollLeft - strip.goal) < 2) strip.goal = null;
+      fade();
+    });
+    // A swipe or wheel ends the automatic slide, so the next update does not pull the strip back.
+    for (const type of ['pointerdown', 'wheel', 'touchstart']) ol.addEventListener(type, () => (strip.goal = null), { passive: true });
+    fade();
   }
 
   const unsubscribe = room.subscribe(render);

@@ -233,3 +233,36 @@ test('the filter offers a row per item tag and shows the pressed value', async (
   });
   await expect.poll(filled).toEqual(['pact', 'USSR']);
 });
+
+test('the order strip is one row on a 390px phone and follows the turn', async ({ page, player }) => {
+  const { alice, bob } = await draftRoom(page, player, 'nations');
+  await alice.setViewportSize({ width: 390, height: 844 });
+  const strip = () => alice.evaluate(() => {
+    const ol = document.querySelector('ol.timeline')!;
+    const box = ol.getBoundingClientRect();
+    const chip = ol.querySelector('[aria-current=step]')!.getBoundingClientRect();
+    return { height: box.height, overflows: ol.scrollWidth > ol.clientWidth, left: ol.scrollLeft, inView: chip.left >= box.left - 1 && chip.right <= box.right + 1, page: document.documentElement.scrollWidth, y: window.scrollY };
+  });
+  const first = await strip();
+  expect([first.height < 120, first.overflows, first.page <= 390]).toEqual([true, true, true]);
+
+  const names = ['Us 1', 'Us 2', 'Uk 1', 'Uk 2', 'Su 1', 'Su 2', 'Su 3'];
+  for (const [i, name] of names.entries()) {
+    const y = await alice.evaluate(() => window.scrollY);
+    await act(i % 2 ? bob : alice, name);
+    await expect(alice.locator('.turn')).toHaveAttribute('data-step', String(i + 2));
+    await expect.poll(async () => (await strip()).inView).toBe(true);
+    expect(await alice.evaluate(() => window.scrollY)).toBe(y);
+  }
+
+  // A swipe back to the start, then a live update that is not a turn change (Bob selects): the strip is redrawn and stays put.
+  await alice.locator('ol.timeline').hover();
+  await alice.mouse.wheel(-3000, 0);
+  await expect.poll(async () => (await strip()).left).toBe(0);
+  await alice.evaluate(() => (document.querySelector<HTMLElement>('ol.timeline')!.dataset.old = ''));
+  await tile(bob, 'Dd 1').click();
+  await expect(alice.locator('ol.timeline:not([data-old])')).toHaveCount(1);
+  expect((await strip()).left).toBe(0);
+  await bob.getByRole('button', { name: 'Confirm Dd 1' }).click();
+  await expect.poll(async () => (await strip()).inView).toBe(true);
+});
