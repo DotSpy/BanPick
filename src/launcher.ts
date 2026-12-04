@@ -98,15 +98,19 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       h('button', { type: 'button', className: 'ghost recent-start', ariaLabel: `Start a new draft with ${latest.name}`, textContent: 'Start', onclick: () => open(roomLink(d.base, d.newId(), latest.presetRef).url) }));
   };
   const SHOWN = 3;
-  const rest = h('ul', { className: 'recent-list', hidden: true }, ...used.slice(SHOWN).map(presetRow));
-  const more = used.length > SHOWN
+  const rows = used.map(presetRow);
+  const rest = rows.slice(SHOWN);
+  const showRest = (show: boolean) => rest.forEach((r) => { r.hidden = !show; });
+  showRest(false);
+  const more = rest.length
     ? btn(`Show all (${used.length})`, () => {
-      rest.hidden = !rest.hidden;
-      more!.textContent = rest.hidden ? `Show all (${used.length})` : 'Show less';
+      const show = rest[0].hidden !== false;
+      showRest(show);
+      more!.textContent = show ? 'Show less' : `Show all (${used.length})`;
     }, { className: 'ghost recent-more' })
     : null;
   recent.hidden = used.length === 0;
-  recent.replaceChildren(h('h3', { textContent: 'Recently used' }), h('ul', { className: 'recent-list' }, ...used.slice(0, SHOWN).map(presetRow)), rest, ...(more ? [more] : []));
+  recent.replaceChildren(h('h3', { textContent: 'Recently used' }), h('ul', { className: 'recent-list' }, ...rows), ...(more ? [more] : []));
 
   const cardBody = (e: PresetEntry) => {
     const { title, meta } = splitName(e.preset.name);
