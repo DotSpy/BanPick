@@ -79,6 +79,9 @@ export const presets: Record<PresetKey, Preset> = {
           ...items('uk', 4, { side: 'nato', nation: 'UK' }),
           ...items('su', 4, { side: 'pact', nation: 'USSR' }),
           ...items('dd', 4, { side: 'pact', nation: 'DDR' }),
+          // One division each, so the nation row is as long as WARNO's and overflows a phone
+          ...['BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR'].map((nation, k) => ({ id: `xn${k + 1}`, name: `Xn ${k + 1}`, tags: { side: 'nato', nation } })),
+          ...['CZ', 'POL', 'CUB', 'VE'].map((nation, k) => ({ id: `xp${k + 1}`, name: `Xp ${k + 1}`, tags: { side: 'pact', nation } })),
         ],
       },
     },

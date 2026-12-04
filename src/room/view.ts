@@ -194,6 +194,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let filter: OptionFilter = { query: '', tags: {} };
   let lastStep = -1;
   let afterRender = () => {};
+  let restoreRows = () => {};
   let activeChip = -1;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
@@ -207,10 +208,22 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       filter = { ...filter, tags: { ...Object.fromEntries(above.map((r) => [r.key, r.active!])), ...(value === null ? {} : { [key]: value }) } };
       render();
     };
-    rowsEl.replaceChildren(...rows.map((r) => h('div', { className: 'filter-row' },
-      h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }),
-      h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
-        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active) }))))));
+    // The rows are rebuilt on every update: carry each row's sideways scroll and the focused button over, as the strip and search box keep theirs.
+    const groups = () => [...rowsEl.querySelectorAll<HTMLElement>('.faction-tabs')];
+    const scrolls = new Map(groups().map((g) => [g.dataset.key, g.scrollLeft]));
+    const focused = rowsEl.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const focusAt = focused && { key: focused.parentElement!.dataset.key, label: focused.textContent };
+    rowsEl.replaceChildren(...rows.map((r) => {
+      const group = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
+        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active) })));
+      group.dataset.key = r.key;
+      return h('div', { className: 'filter-row' }, h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }), group);
+    }));
+    restoreRows = () => {
+      for (const g of groups()) g.scrollLeft = scrolls.get(g.dataset.key) ?? 0;
+      const row = focusAt && groups().find((g) => g.dataset.key === focusAt.key);
+      [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent === focusAt!.label)?.focus({ preventScroll: true });
+    };
     return filterEl;
   };
   const logList = h('ol', { className: 'history' });
@@ -294,6 +307,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const listed = sections ? sections.flatMap((x) => x.ids) : shown;
       const rows = filterRows(s.preset, turn, listed, filter.tags);
       const refocus = document.activeElement === search;
+      restoreRows = () => {};
       if (rows.length || listed.length > SEARCH_FROM) body.push(filterBar(rows));
       const sel = room.selection;
       const grid = (ids: string[], size: number, offSide: boolean) => {
@@ -317,7 +331,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       }
       if (!matched) body.push(h('p', { className: 'hint', textContent: 'No items match the filter.' }));
       if (myTurn && sel) body.push(btn(sel.random ? 'Confirm random pick' : `Confirm ${nameOf(s, turn, sel.itemId)}`, () => void room.act(sel.itemId), { className: `commit ${turn.action}` }));
-      afterRender = () => refocus && search.focus();
+      afterRender = () => {
+        restoreRows();
+        if (refocus) search.focus();
+      };
     } else if (!inLobby) {
       body.push(...finishedView(s, viewer));
     }

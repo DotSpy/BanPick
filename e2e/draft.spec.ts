@@ -219,9 +219,9 @@ test('the filter offers a row per item tag and shows the pressed value', async (
   const row = (key: string) => alice.getByRole('group', { name: `Filter by ${key}` }).getByRole('button');
 
   await expect(row('side')).toHaveText(['All', 'nato', 'pact']);
-  await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR']);
+  await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR', 'BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('side').getByText('pact', { exact: true }).click();
-  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR']);
+  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('nation').getByText('USSR', { exact: true }).click();
 
   expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
@@ -282,4 +282,21 @@ test('the order strip centres the active step when the screen turns narrow', asy
     const chip = ol.querySelector('[aria-current=step]')!.getBoundingClientRect();
     return [chip.left >= box.left - 1 && chip.right <= box.right + 1, ol.hasAttribute('data-fade')];
   })).toEqual([true, true]);
+});
+
+test('a long filter row keeps its scroll and focus when a value is pressed on a 390px phone', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  await alice.setViewportSize({ width: 390, height: 844 });
+  const nations = alice.getByRole('group', { name: 'Filter by nation' });
+  const row = () => nations.evaluate((g) => ({ left: g.scrollLeft, overflows: g.scrollWidth > g.clientWidth, page: document.documentElement.scrollWidth }));
+  expect(await row()).toMatchObject({ overflows: true, page: 390 });
+
+  await nations.hover();
+  await alice.mouse.wheel(3000, 0);
+  await expect.poll(async () => (await row()).left).toBeGreaterThan(100);
+  await nations.getByRole('button', { name: 'VE', exact: true }).click();
+
+  await expect(nations.getByRole('button', { name: 'VE', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect((await row()).left).toBeGreaterThan(100);
+  await expect(nations.getByRole('button', { name: 'VE', exact: true })).toBeFocused();
 });
