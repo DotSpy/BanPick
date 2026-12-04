@@ -52,7 +52,7 @@ const PAGE = 50;
  * Mounts the builder into `root`. `onSave` receives only validated presets.
  * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Copy preset link gives the short link.
  */
-export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null) {
+export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null, events?: { changed: (p: Preset) => void; saved: (p: Preset, id: string) => void }) {
   let preset = initial;
   let clean = JSON.stringify(initial);
   let savedAt: number | null = null;
@@ -79,6 +79,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   const say = (text: string) => (status.textContent = text);
   const update = (next: Preset) => {
     preset = next;
+    events?.changed(next);
     jsonDraft = jsonError = null;
     rawEditing = false;
     if (JSON.stringify(preset) !== clean) {
@@ -329,13 +330,15 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     say('Saving…');
     linksSlot.replaceChildren();
     // Compare later edits with the editor state, not `valid`: validation fills defaults and reorders keys
-    const saving = JSON.stringify(preset);
+    const snapshot = preset;
+    const saving = JSON.stringify(snapshot);
     const r = await onSave!(valid);
     if (r.ok) {
       clean = saving;
       savedAt = Date.now();
       savedLinks = r.links;
       savedId = r.presetId;
+      events?.saved(snapshot, r.presetId);
       say('Saved. Share these links:');
       linksSlot.replaceChildren(linksPanel(r.links));
     } else {

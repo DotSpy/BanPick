@@ -32,6 +32,20 @@ test('selecting a preset card updates the preview', async ({ page }) => {
   await expect(totals).toContainText('Team A:');
 });
 
+test('on a phone the preview follows the list and is visible after selection', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await card(page, /Captains Mode/).check();
+  await expect(preview(page).getByRole('heading', { level: 3 })).toHaveText('Captains Mode');
+  await expect(preview(page).getByRole('heading', { level: 3 })).toBeInViewport();
+  const order = await page.evaluate(() => {
+    const list = document.querySelector('.launcher-list')!.getBoundingClientRect();
+    const preview = document.querySelector('.preset-preview')!.getBoundingClientRect();
+    return preview.top >= list.bottom;
+  });
+  expect(order).toBe(true);
+});
+
 test('Create room from a built-in lands in the lobby', async ({ page }) => {
   await page.goto('/');
   await card(page, /Captains Mode/).check();

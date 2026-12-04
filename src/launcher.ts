@@ -28,7 +28,6 @@ export interface LauncherDeps {
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
   /** Opens a room link; defaults to navigating this tab to it. */
   open?: (url: string) => void;
-  startInBuilder?: boolean;
   linked?: { preset: Preset; ref: string | null };
   saveLinked?: (p: Preset) => Promise<string>;
 }
@@ -41,6 +40,10 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   if (linkedEntry) entries.unshift(linkedEntry);
   let selected = linkedEntry ?? entries.find((e) => e.id === loadRecent(d.storage)[0]) ?? entries[0];
   let creating = false;
+  // Cache references by content, not just by card: an edited copy must never reuse the original ID.
+  const linkedRefs = new Map<string, string>();
+  if (linked?.ref) linkedRefs.set(JSON.stringify(linked.preset), linked.ref);
+  let editingLinked = !!linkedEntry;
   const status = h('p', { role: 'status', className: 'launch-status' });
   const inputs = new Map<string, HTMLInputElement>();
   const preview = h('aside', { className: 'preset-preview', ariaLive: 'polite' });
@@ -53,7 +56,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       h('h3', { textContent: title }),
       h('p', { className: 'hint', textContent: [meta, selected.tag].filter(Boolean).join(' \u00b7 ') }),
       h('p', { className: 'preview-totals', textContent: `Team A: ${t.A.ban} bans, ${t.A.pick} picks \u00b7 Team B: ${t.B.ban} bans, ${t.B.pick} picks \u00b7 ${timerSummary(selected.preset)}` }),
-      h('div', { className: 'quick-actions launcher-actions' },
+      h('div', { className: 'launcher-actions' },
         h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
         h('button', { type: 'button', className: 'primary-action', disabled: creating, onclick: () => void createRoom() }, glyph('play'), 'Start draft')),
       status,
@@ -61,36 +64,42 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
         h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l, i) => h('li', { className: l.team ? `team-${l.team} action-${selected.preset.steps[i].action}` : 'pause', textContent: l.text })))),
     );
   };
-  const choose = (id: string) => {
+  const choose = (id: string, reveal = false) => {
     if (!creating) status.textContent = '';
     selected = entries.find((e) => e.id === id) ?? selected;
     inputs.get(selected.id)!.checked = true;
     renderPreview();
+    if (reveal && window.matchMedia?.('(max-width: 52rem)').matches) {
+      preview.scrollIntoView?.({ block: 'start' });
+    }
   };
   const renderRecent = (ids: string[]) => {
     const shown = ids.map((id) => entries.find((e) => e.id === id)).filter((e): e is PresetEntry => !!e);
     recent.hidden = shown.length === 0;
     recent.replaceChildren(
       h('h3', { textContent: 'Recently used' }),
-      ...shown.map((e) => btn(splitName(e.preset.name).title, () => choose(e.id), { className: 'recent-chip', title: e.preset.name })),
+      ...shown.map((e) => btn(splitName(e.preset.name).title, () => choose(e.id, true), { className: 'recent-chip', title: e.preset.name })),
     );
   };
-  const used = () => renderRecent(rememberRecent(selected.id, d.storage));
+  const used = (id: string) => renderRecent(rememberRecent(id, d.storage));
 
-  const card = (e: PresetEntry) => {
+  const cardBody = (e: PresetEntry) => {
     const { title, meta } = splitName(e.preset.name);
+    return h('span', { className: 'card-body' },
+      h('span', { className: 'card-head' }, h('strong', { textContent: title }), h('span', { className: 'tag', textContent: e.tag })),
+      h('span', { className: 'card-meta', textContent: [meta, summary(e.preset)].filter(Boolean).join(' \u00b7 ') }));
+  };
+  const card = (e: PresetEntry) => {
     const input = h('input', { type: 'radio', name: 'preset', value: e.id, className: 'card-input' }) as HTMLInputElement;
     inputs.set(e.id, input);
-    input.addEventListener('change', () => choose(e.id));
-    return h('label', { className: 'preset-card' }, input,
-      h('span', { className: 'card-body' },
-        h('span', { className: 'card-head' }, h('strong', { textContent: title }), h('span', { className: 'tag', textContent: e.tag })),
-        h('span', { className: 'card-meta', textContent: [meta, summary(e.preset)].filter(Boolean).join(' \u00b7 ') })));
+    input.addEventListener('change', () => choose(e.id, true));
+    return h('label', { className: 'preset-card' }, input, cardBody(e));
   };
   const group = (g: PresetGroup) => h('fieldset', { className: 'preset-group' }, h('legend', { textContent: g.label }), h('div', { className: 'preset-cards' }, ...g.presets.map(card)));
 
   let showBuilder = () => {};
   const edit = (p: Preset) => {
+    editingLinked = false;
     d.onEditCopy(p);
     showBuilder();
   };
@@ -104,15 +113,20 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     try {
       let ref = `builtin-${entry.id}`;
       if (entry === linkedEntry && linked) {
-        if (linked.ref) ref = linked.ref;
-        else if (d.saveLinked) ref = await d.saveLinked(linked.preset);
-        else throw new Error('Firebase is not configured');
-      } else used();
+        const snapshot = entry.preset;
+        const key = JSON.stringify(snapshot);
+        const saved = linkedRefs.get(key);
+        if (saved) ref = saved;
+        else if (d.saveLinked) {
+          ref = await d.saveLinked(snapshot);
+          linkedRefs.set(key, ref);
+        } else throw new Error('Firebase is not configured');
+      } else used(entry.id);
       const { url } = roomLink(d.base, d.newId(), ref);
       (d.open ?? ((u: string) => location.assign(u)))(url);
       status.textContent = '';
     } catch (error) {
-      status.textContent = `Could not start draft: ${String(error)}`;
+      status.textContent = `Could not start draft: ${error instanceof Error ? error.message : String(error)}`;
     } finally {
       creating = false;
       const start = preview.querySelector<HTMLButtonElement>('.primary-action');
@@ -120,9 +134,16 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     }
   };
   const editCopy = () => {
-    if (selected !== linkedEntry) used();
-    if (selected === linkedEntry) showBuilder();
-    else edit(structuredClone(selected.preset));
+    if (selected === linkedEntry) {
+      if (!editingLinked) {
+        editingLinked = true;
+        d.onEditCopy(structuredClone(selected.preset));
+      }
+      showBuilder();
+    } else {
+      used(selected.id);
+      edit(structuredClone(selected.preset));
+    }
   };
 
   const presets = h('div', { role: 'tabpanel', className: 'launcher-grid' },
@@ -143,7 +164,18 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   );
   renderRecent(loadRecent(d.storage));
   choose(selected.id);
-  if (d.startInBuilder) showBuilder();
+  return {
+    // Only edits to the shared copy update its card; built-in and AI copies stay independent.
+    builderChanged(preset: Preset) {
+      if (!editingLinked || !linkedEntry) return;
+      linkedEntry.preset = preset;
+      inputs.get(linkedEntry.id)?.nextElementSibling?.replaceWith(cardBody(linkedEntry));
+      if (selected === linkedEntry) renderPreview();
+    },
+    builderSaved(preset: Preset, ref: string) {
+      if (editingLinked && linkedEntry) linkedRefs.set(JSON.stringify(preset), ref);
+    },
+  };
 }
 
 /** Tab buttons that show one panel at a time; the first tab is selected. */

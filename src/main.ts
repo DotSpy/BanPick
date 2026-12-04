@@ -68,8 +68,11 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
         return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)], presetId: r.value } : { ok: false, error: r.error };
       }
     : undefined;
-  const builder = mountBuilder(builderEl, initial, onSave, savedId);
-  mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
+  const builder = mountBuilder(builderEl, initial, onSave, savedId, {
+    changed: (p) => { launcher.builderChanged(p); },
+    saved: (p, id) => { launcher.builderSaved(p, id); },
+  });
+  const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
     saveLinked: firestore ? async (p) => {
       const result = await savePreset(firestorePresetStore(firestore, currentUid), { uid: await currentUid(), now: Date.now, newId: shortId }, p);
       if (!result.ok) throw new Error(result.error);

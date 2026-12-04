@@ -125,13 +125,6 @@ describe('launcher', () => {
     expect([before, (root.querySelectorAll('[role=tabpanel]')[2] as HTMLElement).hidden, ai.getAttribute('aria-selected')]).toEqual([true, false, 'true']);
   });
 
-  it('supports explicitly opening the Preset builder tab', () => {
-    const root = document.createElement('div');
-    mountLauncher(root, { groups, base: 'http://h/', newId: () => 'room1', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), startInBuilder: true });
-
-    expect([tab(root, 'Preset builder').getAttribute('aria-selected'), tab(root, 'Quick Start').getAttribute('aria-selected')]).toEqual(['true', 'false']);
-  });
-
   it('opens the new room for the selected card instead of listing its link', () => {
     const opened: string[] = [];
     const root = mount(undefined, undefined, (url) => opened.push(url));
@@ -198,6 +191,11 @@ describe('launcher, recently used', () => {
     expect([storage.getItem('banpick-recent'), (root.querySelector('.recent') as HTMLElement).hidden]).toEqual(['["two"]', false]);
   });
 
+  it('selects the most recently used preset by default', () => {
+    const root = mount(memory({ 'banpick-recent': '["two","one"]' }));
+    expect((root.querySelector('input[value=two]') as HTMLInputElement).checked).toBe(true);
+  });
+
   it('selects a preset again from its chip', () => {
     const root = mount(memory({ 'banpick-recent': '["two"]' }));
 
@@ -231,8 +229,8 @@ describe('shared preset quick start', () => {
   const setup = (ref: string | null, saveLinked?: (p: typeof preset) => Promise<string>) => {
     const root = document.createElement('div');
     const opened: string[] = [];
-    mountLauncher(root, { groups: [], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), open: (url) => opened.push(url), linked: { preset, ref }, saveLinked });
-    return { root, opened };
+    const launcher = mountLauncher(root, { groups: [], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), open: (url) => opened.push(url), linked: { preset, ref }, saveLinked });
+    return { root, opened, launcher };
   };
   it('starts a saved shared preset without opening the builder', () => {
     const { root, opened } = setup('saved');
@@ -251,6 +249,41 @@ describe('shared preset quick start', () => {
     click(root, 'Start draft');
     await Promise.resolve();
     expect(opened).toEqual([]);
-    expect(root.querySelector('.launch-status')?.textContent).toContain('offline');
+    expect(root.querySelector('.launch-status')?.textContent).toBe('Could not start draft: offline');
   });
+  it('reuses a saved reference for repeated starts of the same shared content', async () => {
+    const saved: unknown[] = [];
+    const { root, opened } = setup(null, async (p) => { saved.push(p); return 'new'; });
+    click(root, 'Start draft');
+    await Promise.resolve();
+    click(root, 'Start draft');
+    expect(saved).toEqual([preset]);
+    expect(opened).toEqual(['http://h/#room/r/new', 'http://h/#room/r/new']);
+  });
+  it('updates the shared preview and saves edited content separately from the original', async () => {
+    const saved: unknown[] = [];
+    const { root, opened, launcher } = setup('original', async (p) => { saved.push(p); return 'copy'; });
+    click(root, 'Edit copy');
+    const edited = { ...preset, name: 'Edited shared preset' };
+    launcher.builderChanged(edited);
+    click(root, 'Quick Start');
+    expect(root.querySelector('.preset-preview h3')?.textContent).toBe(edited.name);
+    expect(root.querySelector('.card-head strong')?.textContent).toBe(edited.name);
+    click(root, 'Start draft');
+    await Promise.resolve();
+    expect(saved).toEqual([edited]);
+    expect(opened).toEqual(['http://h/#room/r/copy']);
+    launcher.builderChanged(preset);
+    click(root, 'Start draft');
+    expect(opened[1]).toBe('http://h/#room/r/original');
+  });
+  it('reuses the reference when the shared copy was saved in the builder', () => {
+    const { root, opened, launcher } = setup('original');
+    const edited = { ...preset, name: 'Saved copy' };
+    launcher.builderChanged(edited);
+    launcher.builderSaved(edited, 'copy');
+    click(root, 'Start draft');
+    expect(opened).toEqual(['http://h/#room/r/copy']);
+  });
+
 });
