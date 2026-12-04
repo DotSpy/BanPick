@@ -45,7 +45,7 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
     }
     render();
   };
-  const kindButtons = KINDS.map(([k, label]) => [k, btn(label, () => choose(k), { className: 'secondary small' })] as const);
+  const kindButtons = KINDS.map(([k, label]) => [k, btn(label, () => choose(k), { className: 'small' })] as const);
   const kindPicker = h('div', { className: 'brief-kind', role: 'group', ariaLabel: 'Brief for' }, ...kindButtons.map(([, b]) => b));
   const copy = btn('Copy AI brief', async () => {
     try {
@@ -125,10 +125,10 @@ export function aiPanel(onOpen: (p: Preset) => void, loadWarno: () => Promise<Wa
         kindPicker, warnoStatus,
         h('div', { className: 'ai-actions' }, copy, download), copyStatus, brief),
       step(2, 'Paste into any AI chat', h('p', { textContent: 'Add your rules and documents, then ask for one JSON object. Tip: attach your rulebook PDF directly.' }), chats),
-      step(3, 'Paste JSON here', h('p', { textContent: 'Paste the JSON it returns into the field below, then validate. Nothing is uploaded.' }), stepStatus)),
-    h('div', { className: 'field-head' }, h('label', { htmlFor: 'ai-json', textContent: 'Preset JSON' }), upload, fileInput),
-    box,
-    h('div', { className: 'ai-actions' }, validate, h('span', { className: 'trust', textContent: 'JSON is validated in your browser; nothing is uploaded.' })),
-    result,
+      step(3, 'Paste JSON here', h('p', { textContent: 'Paste the JSON it returns here, then validate.' }), stepStatus,
+        h('div', { className: 'field-head' }, h('label', { htmlFor: 'ai-json', textContent: 'Preset JSON' }), upload, fileInput),
+        box,
+        h('div', { className: 'ai-actions' }, validate, h('span', { className: 'trust', textContent: 'JSON is validated in your browser; nothing is uploaded.' })),
+        result)),
   );
 }

@@ -101,6 +101,16 @@ describe('Build with AI panel', () => {
     [...el.querySelectorAll('button')].find((b) => b.textContent === 'Validate & preview')!.click();
   };
 
+  it('keeps the paste field, upload, validate and result in step 3', () => {
+    const el = mount();
+    paste(el, JSON.stringify(minimalExample));
+
+    const step3 = el.querySelectorAll('.ai-step')[2];
+    expect(step3.querySelector('textarea[aria-label="Paste preset JSON to validate"]')).not.toBeNull();
+    const labels = [...step3.querySelectorAll('button')].map((b) => b.textContent);
+    expect(labels).toEqual(expect.arrayContaining(['Upload .json', 'Validate & preview', 'Open in builder']));
+  });
+
   it('copies the brief to the clipboard', async () => {
     const copied: string[] = [];
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => void copied.push(s) }, configurable: true });
