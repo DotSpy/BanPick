@@ -102,6 +102,16 @@ test('create a preset from scratch, start a draft, and come back to it with Back
   await expect(page.locator('.preset-preview h3')).toHaveText('Scratch preset');
 });
 
+test('one click on Start draft right after typing a name starts the draft with that name', async ({ page }) => {
+  await openWith(page, heroes(3));
+  await nameBox(page).fill('Typed then clicked');
+
+  await page.getByRole('button', { name: 'Start draft', exact: true }).click();
+
+  await expect(page).toHaveURL(/#room\/[^/]+\/[^/]+$/);
+  await expect(page).toHaveTitle('Typed then clicked · BanPick');
+});
+
 test('every step field takes focus and typed input', async ({ page }) => {
   await openWith(page, draft('Fields', { a: { items: items('a', 4) }, b: { items: items('b', 4) } }, [team('A', 'ban', 'a')]));
   await page.getByRole('button', { name: 'Edit step 1' }).click();

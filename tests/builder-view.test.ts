@@ -644,6 +644,33 @@ describe('Start draft', () => {
     expect([root.querySelector('.status')!.textContent, started, button(root, 'Start draft').disabled]).toEqual(['Could not save: offline', [], false]);
   });
 
+  it('shows a save that throws as a failed save', async () => {
+    const root = document.createElement('div');
+    const started: string[] = [];
+    mountBuilder(root, newPreset(), async () => { throw new Error('permission-denied'); }, null, { start: (id) => void started.push(id) });
+
+    clickButton(root, 'Start draft');
+    await flush();
+
+    expect([root.querySelector('.status')!.textContent, started, button(root, 'Start draft').disabled]).toEqual(['Could not save: permission-denied', [], false]);
+  });
+
+  it('starts with an edit made just before the click, and keeps the same button', async () => {
+    const root = document.createElement('div');
+    const s = starting();
+    mountBuilder(root, newPreset(), s.onSave, null, s.events);
+    const before = button(root, 'Start draft');
+    const name = root.querySelector('[aria-label="Preset name"]') as HTMLInputElement;
+
+    name.value = 'Typed then clicked';
+    name.dispatchEvent(new Event('change'));
+    before.click();
+    await flush();
+    await flush();
+
+    expect([s.saved.map((p) => p.name), button(root, 'Start draft') === before]).toEqual([['Typed then clicked'], true]);
+  });
+
   it('is off without Firebase', () => {
     const root = document.createElement('div');
     mountBuilder(root, newPreset());

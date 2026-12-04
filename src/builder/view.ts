@@ -343,6 +343,8 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
         say('');
       }
       events?.start?.(savedId);
+    } catch (e) {
+      say(`Could not save: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       starting = false;
       render();
@@ -383,13 +385,20 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
       h('textarea', { className: 'json', ariaLabel: 'Preset JSON', ariaInvalid: String(!!jsonError), readOnly: !rawEditing, value: jsonDraft ?? JSON.stringify(preset, null, 2), onchange: (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; later(() => importJson(v)); } }),
       h('p', { className: 'json-error', role: 'alert', textContent: jsonError ?? '' }));
 
-  const footer = (valid: Preset | null, problems: number) => {
+  // Built once: a render between mousedown and mouseup must not swap out the button being clicked.
+  const note = h('span', { className: 'bar-note' });
+  const startButton = btn('Start draft', () => later(() => {
+    // Deferred like field edits, so the change committed by this click's blur lands first
+    const r = validatePreset(preset);
+    if (onSave && r.ok && preset.name.trim()) void start(r.preset);
+  }), { className: 'primary-action' }) as HTMLButtonElement;
+  bar.replaceChildren(note, h('span', { className: 'bar-actions' }, startButton));
+
+  const footer = (valid: boolean, problems: number) => {
     const reason = !onSave ? 'Rooms need Firebase' : !preset.name.trim() ? 'Enter a preset name to start' : problems ? `Fix ${problems} error${problems === 1 ? '' : 's'} to start` : '';
-    bar.replaceChildren(
-      h('span', { className: 'bar-note', textContent: onSave ? reason : '' }),
-      h('span', { className: 'bar-actions' },
-        btn('Start draft', () => valid && void start(valid), { className: 'primary-action', disabled: !valid || !!reason || starting, title: reason })),
-    );
+    note.textContent = onSave ? reason : '';
+    startButton.disabled = !valid || !!reason || starting;
+    startButton.title = reason;
   };
 
   function render() {
@@ -420,7 +429,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     );
     if (settle !== null) stepRowAt(settle)?.classList.add('settle');
     settle = null;
-    footer(result.ok ? result.preset : null, errors.length);
+    footer(result.ok, errors.length);
     if (focused >= 0) (root.querySelectorAll(FOCUSABLE)[focused] as HTMLElement | undefined)?.focus();
   }
 
