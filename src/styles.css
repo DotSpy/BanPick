@@ -570,7 +570,7 @@ ol.steps > li.pause .step-summary { color: var(--pause-text); font-style: italic
   .bar-actions { margin-left: 0; width: 100%; }
 }
 /* Pool header menu, side values, general layout, step drag */
-@media (min-width: 40.0625rem) { .pool-head { flex-wrap: nowrap; } }
+@media not all and (max-width: 40rem) { .pool-head { flex-wrap: nowrap; } }
 .pool-actions.menu { position: relative; margin-left: 0; flex: none; }
 .pool-actions.menu > summary { list-style: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-sm); color: var(--muted); cursor: pointer; }
 .pool-actions.menu > summary::-webkit-details-marker { display: none; }
@@ -598,13 +598,12 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 @media (max-width: 40rem) {
   .step-head { flex-wrap: wrap; }
   #app button.step-summary { flex: 1 1 calc(100% - 2rem); white-space: normal; }
-  .step-summary + button { margin-left: auto; }
+  #app .step-head > .step-summary + button { margin-left: auto; }
   #app .pool-head button.pool-toggle { flex: 1 1 100%; }
   .pool-head .pool-actions.menu { margin-left: auto; }
   .tablist { gap: var(--s-2); }
   #app .tablist button.tab { font-size: var(--fs-sm); }
   .builder-bar { padding: var(--s-2) var(--s-3); gap: var(--s-2); }
-  .bar-actions { flex-wrap: nowrap; }
   #app .bar-actions > button.ghost + button:not(.ghost) { margin-left: auto; }
 }
 /* Room lobby card */

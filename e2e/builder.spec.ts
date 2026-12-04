@@ -412,4 +412,23 @@ test('the builder fits a 390px phone', async ({ page }) => {
   await page.locator('summary[aria-label="heroes pool actions"]').click();
   const menu = (await page.locator('.menu-list').boundingBox())!;
   expect([menu.x >= 0, menu.x + menu.width <= 390]).toEqual([true, true]);
+
+  const row = await page.evaluate(() => {
+    const head = document.querySelector('.step-head')!.getBoundingClientRect();
+    const last = document.querySelector('.step-head > button:last-child')!.getBoundingClientRect();
+    return Math.round(head.right - last.right);
+  });
+  expect(row).toBeLessThan(16);
+
+  await page.keyboard.press('Escape');
+  await save(page);
+  await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible();
+  const after = await page.evaluate(() => ({
+    pageWidth: document.documentElement.scrollWidth,
+    tallest: Math.max(...[...document.querySelectorAll('.bar-actions button')].map((b) => Math.round(b.getBoundingClientRect().height))),
+    bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
+  }));
+  expect(after.pageWidth).toBeLessThanOrEqual(390);
+  expect(after.tallest).toBeLessThan(50);
+  expect(after.bar).toBeLessThan(160);
 });
