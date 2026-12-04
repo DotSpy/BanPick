@@ -39,7 +39,7 @@ async function openRoom(roomId: string, presetRef: string) {
   const room = new Room({ store: firestoreDraftStore(db), roomId, preset, uid: await currentUid(), now: Date.now });
   await room.open();
   document.title = `${preset.name} \u00b7 BanPick`;
-  mountRoom(root, room);
+  mountRoom(root, room, Date.now, location.href, { name: preset.name, edit: base() + presetHash(presetRef), again: base() + roomHash(shortId(), presetRef) });
 }
 
 async function openBuilder(code: string) {

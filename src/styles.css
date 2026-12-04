@@ -625,6 +625,7 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 #app > div.lobby { display: grid; gap: var(--s-3); }
 .lobby .room-head h2 { margin: 0 0 var(--s-1); }
 .preset-summary { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
+.preset-links { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
 .room-state { margin: var(--s-2) 0 0; font-weight: 600; }
 .room-head .hint { margin: 0; }
 .share { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2); }
