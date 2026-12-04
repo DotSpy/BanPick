@@ -20,11 +20,11 @@ const itemsOf = (preset: Preset, turn: Turn) => (turn.action === 'choose' ? [] :
 
 /**
  * One row per tag key the listed items carry with at least two values, the preset's own tag first, then in the order the
- * keys first appear in `ids`. Values follow the order of `ids`; each row offers only the values left by the active choices of the rows above it.
+ * keys first appear. Values keep the pool's order, so buttons do not move between steps; each row offers only the values left by the active choices of the rows above it.
  */
 export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Record<string, string>): FilterRow[] {
-  const byId = new Map(itemsOf(preset, turn).map((i) => [i.id, i]));
-  const listed = ids.flatMap((id) => byId.get(id) ?? []);
+  const shown = new Set(ids);
+  const listed = itemsOf(preset, turn).filter((i) => shown.has(i.id));
   const keys = [...new Set([...(preset.tagging.tag ? [preset.tagging.tag] : []), ...listed.flatMap((i) => Object.keys(i.tags ?? {}))])];
   const rows: FilterRow[] = [];
   let left = listed;

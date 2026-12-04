@@ -266,3 +266,20 @@ test('the order strip is one row on a 390px phone and follows the turn', async (
   await bob.getByRole('button', { name: 'Confirm Dd 1' }).click();
   await expect.poll(async () => (await strip()).inView).toBe(true);
 });
+
+test('the order strip centres the active step when the screen turns narrow', async ({ page, player }) => {
+  const { alice, bob } = await draftRoom(page, player, 'nations');
+  for (const [i, name] of ['Us 1', 'Us 2', 'Uk 1', 'Uk 2', 'Su 1', 'Su 2', 'Su 3'].entries()) {
+    await act(i % 2 ? bob : alice, name);
+    await expect(alice.locator('.turn')).toHaveAttribute('data-step', String(i + 2));
+  }
+
+  await alice.setViewportSize({ width: 390, height: 844 });
+
+  await expect.poll(() => alice.evaluate(() => {
+    const ol = document.querySelector('ol.timeline')!;
+    const box = ol.getBoundingClientRect();
+    const chip = ol.querySelector('[aria-current=step]')!.getBoundingClientRect();
+    return [chip.left >= box.left - 1 && chip.right <= box.right + 1, ol.hasAttribute('data-fade')];
+  })).toEqual([true, true]);
+});

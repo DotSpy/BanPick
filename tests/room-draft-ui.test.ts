@@ -88,7 +88,7 @@ describe('turn timer', () => {
   it('shows the seconds left without a leading separator', async () => {
     const { root } = await drafting(makePreset([step('A', 'pick', 'maps', { timer: 30 })]));
 
-    expect(root.querySelector('.timer')!.textContent).toMatch(/^\d+s$/);
+    expect([root.querySelector('.timer')!.textContent, root.querySelector('.turn')!.textContent]).toEqual([expect.stringMatching(/^\d+s$/), expect.stringMatching(/to pick maps \d+s$/)]);
   });
 });
 
@@ -138,6 +138,16 @@ describe('item filter', () => {
     press(root, 'DDR');
 
     expect([[...root.querySelectorAll('.items-heading')].map((h) => h.textContent), tiles(root)]).toEqual([['PACT · this step'], ['tank']]);
+  });
+
+  it('clears a nation choice when the side changes, so it does not come back', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    press(root, 'UK');
+    press(root, 'pact');
+    press(root, 'All');
+
+    expect(tiles(root)).toEqual(['cav', 'ranger', 'gd', 'tank']);
   });
 
   it('has no filter for a short list without tags', async () => {

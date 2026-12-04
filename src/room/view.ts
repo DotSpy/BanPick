@@ -201,9 +201,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
   const filterBar = (rows: FilterRow[]) => {
+    // A choice narrows the rows below it, so changing it drops their choices instead of leaving them to come back later.
     const pick = (key: string, value: string | null) => {
-      const { [key]: _old, ...rest } = filter.tags;
-      filter = { ...filter, tags: value === null ? rest : { ...rest, [key]: value } };
+      const above = rows.slice(0, rows.findIndex((r) => r.key === key)).filter((r) => r.active !== null);
+      filter = { ...filter, tags: { ...Object.fromEntries(above.map((r) => [r.key, r.active!])), ...(value === null ? {} : { [key]: value }) } };
       render();
     };
     rowsEl.replaceChildren(...rows.map((r) => h('div', { className: 'filter-row' },
@@ -274,7 +275,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       timerEl = h('span', { className: 'timer' });
       showTimer();
       const mode = s.pausing ? 'paused' : s.confirm ? 'confirming' : myTurn ? 'mine' : 'waiting';
-      const turnEl = h('p', { className: `turn ${mode} ${turn.action}` }, h('span', { role: 'status', textContent: status }), timerEl);
+      const turnEl = h('p', { className: `turn ${mode} ${turn.action}` }, h('span', { role: 'status', textContent: status }), secondsLeft(s, now()) === null ? '' : ' ', timerEl);
       turnEl.dataset.step = String(s.turnIndex + 1);
       body.push(turnEl);
       if (viewer && !myTurn && !s.confirm && !s.pausing) body.push(h('p', { className: 'hint', textContent: `Waiting for ${s.teams[turn.team].name}…` }));
@@ -310,7 +311,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
           body.push(h('h3', { className: `items-heading${sec.current ? ' current' : ''}`, textContent: `${sec.tag.toUpperCase()} · ${sec.current ? 'this step' : 'not this step'}` }), grid(ids, sec.ids.length, !sec.current));
         }
       } else {
-        const options = filterIds(s.preset, turn, shown, filter);
+        const options = filterIds(s.preset, turn, shown, filter, rows);
         matched = options.length;
         body.push(grid(options, shown.length, false));
       }
@@ -344,17 +345,26 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   };
   order.addEventListener('scroll', fade, { passive: true });
 
-  /** Centres the active chip when it changes; a swipe in between is left alone. */
-  function followTurn() {
+  /** Centres the active chip when it changes, or at once when `jump`; a swipe in between is left alone. */
+  function followTurn(jump = false) {
     const chips = [...order.children] as HTMLElement[];
     const active = chips.findIndex((c) => c.hasAttribute('aria-current'));
-    if (active === -1 || active === activeChip) return;
-    const chip = chips[active];
-    const smooth = activeChip !== -1 && !reducedMotion?.matches;
+    if (active !== -1 && (jump || active !== activeChip)) {
+      const chip = chips[active];
+      const smooth = !jump && activeChip !== -1 && !reducedMotion?.matches;
+      order.scrollTo?.({ left: chip.offsetLeft - order.offsetLeft - (order.clientWidth - chip.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
+    }
     activeChip = active;
-    order.scrollTo?.({ left: chip.offsetLeft - order.offsetLeft - (order.clientWidth - chip.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
     fade();
   }
+  // Turning a phone or narrowing the window can make the strip scroll where it did not before: centre again, without a slide.
+  let stripWidth = 0;
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+    if (order.clientWidth === stripWidth) return;
+    stripWidth = order.clientWidth;
+    followTurn(true);
+  });
+  resized?.observe(order);
 
   const unsubscribe = room.subscribe(render);
   const clock = setInterval(() => {
@@ -364,6 +374,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   }, 1000);
   render();
   return () => {
+    resized?.disconnect();
     clearInterval(clock);
     unsubscribe();
   };

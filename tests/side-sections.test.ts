@@ -63,10 +63,15 @@ describe('whole pool in side sections', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('orders the side tabs like the sections', async () => {
+  it('keeps the side tabs in pool order on every step', async () => {
     const { a, mount } = await sided();
+    const root = await mount(a);
+    const order = () => tabs(root).map((t) => t.textContent);
+    const first = order();
+    await a.act('gd');
+    await flush();
 
-    expect(tabs(await mount(a)).map((t) => t.textContent)).toEqual(['All', 'pact', 'nato']);
+    expect([first, order()]).toEqual([['All', 'nato', 'pact'], ['All', 'nato', 'pact']]);
   });
 
   it('shows only the chosen side section', async () => {
