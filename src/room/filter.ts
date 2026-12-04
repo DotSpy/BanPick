@@ -1,9 +1,16 @@
 import type { Preset, Turn } from '../model';
 
-/** The viewer's narrowing of a long option list: free text and one tag value (null = all). */
+/** The viewer's narrowing of a long option list: free text and one chosen value per tag key (absent = all). */
 export interface OptionFilter {
   query: string;
-  tab: string | null;
+  tags: Record<string, string>;
+}
+
+/** One row of filter buttons: a tag key, the values to offer and the chosen one still among them. */
+export interface FilterRow {
+  key: string;
+  values: string[];
+  active: string | null;
 }
 
 /** With more options than this the grid gets a search box. */
@@ -11,26 +18,35 @@ export const SEARCH_FROM = 12;
 
 const itemsOf = (preset: Preset, turn: Turn) => (turn.action === 'choose' ? [] : preset.pools[turn.target].items);
 
-/** Distinct tag values (for example the sides) carried by the listed items; tabs need at least two. */
-export function tabValues(preset: Preset, turn: Turn, ids: string[]): string[] {
-  const tag = preset.tagging.tag;
-  if (!tag) return [];
-  const shown = new Set(ids);
-  const values = itemsOf(preset, turn).flatMap((i) => (shown.has(i.id) && i.tags?.[tag] ? [i.tags[tag]] : []));
-  const distinct = [...new Set(values)];
-  return distinct.length > 1 ? distinct : [];
+/**
+ * One row per tag key the listed items carry with at least two values, the preset's own tag first, then in the order the
+ * keys first appear in `ids`. Values follow the order of `ids`; each row offers only the values left by the active choices of the rows above it.
+ */
+export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Record<string, string>): FilterRow[] {
+  const byId = new Map(itemsOf(preset, turn).map((i) => [i.id, i]));
+  const listed = ids.flatMap((id) => byId.get(id) ?? []);
+  const keys = [...new Set([...(preset.tagging.tag ? [preset.tagging.tag] : []), ...listed.flatMap((i) => Object.keys(i.tags ?? {}))])];
+  const rows: FilterRow[] = [];
+  let left = listed;
+  for (const key of keys) {
+    const values = [...new Set(left.flatMap((i) => (i.tags?.[key] ? [i.tags[key]] : [])))];
+    if (values.length < 2) continue;
+    const active = values.includes(tags[key]) ? tags[key] : null;
+    rows.push({ key, values, active });
+    if (active !== null) left = left.filter((i) => i.tags?.[key] === active);
+  }
+  return rows;
 }
 
-/** The ids matching the filter, in their order. A tab that no longer applies counts as "all". */
-export function filterIds(preset: Preset, turn: Turn, ids: string[], { query, tab }: OptionFilter): string[] {
-  const tag = preset.tagging.tag;
-  const active = tab !== null && tabValues(preset, turn, ids).includes(tab) ? tab : null;
+/** The ids matching every row's active choice and the search text, in their order. Rows default to those of `ids` themselves. */
+export function filterIds(preset: Preset, turn: Turn, ids: string[], { query, tags }: OptionFilter, rows = filterRows(preset, turn, ids, tags)): string[] {
+  const active = rows.filter((r) => r.active !== null);
   const needle = query.trim().toLowerCase();
   const byId = new Map(itemsOf(preset, turn).map((i) => [i.id, i]));
   return ids.filter((id) => {
     const item = byId.get(id);
     if (!item) return true;
-    if (active !== null && tag && item.tags?.[tag] !== active) return false;
+    if (active.some((r) => item.tags?.[r.key] !== r.active)) return false;
     return !needle || item.name.toLowerCase().includes(needle);
   });
 }

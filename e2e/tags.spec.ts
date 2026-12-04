@@ -4,7 +4,7 @@ import { expect, test } from './support/test';
 
 const headings = (page: Page) => page.locator('.items-heading');
 const offSide = (page: Page) => page.locator('.items-heading:not(.current) + .items button');
-const groupTab = (page: Page, name: string) => page.getByRole('group', { name: 'Filter by group' }).getByRole('button', { name, exact: true });
+const groupTab = (page: Page, name: string) => page.getByRole('group', { name: 'Filter by side' }).getByRole('button', { name, exact: true });
 
 type Side = 'NATO' | 'PACT';
 /** Turn line, who acts, what, and the side that step acts on, with Alice on NATO and Bob on PACT. */

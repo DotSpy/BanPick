@@ -213,3 +213,23 @@ test('captain names show in the room line and history', async ({ page, player })
     await expect(entries.nth(1)).toHaveText(/^Bob:/);
   }
 });
+
+test('the filter offers a row per item tag and shows the pressed value', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const row = (key: string) => alice.getByRole('group', { name: `Filter by ${key}` }).getByRole('button');
+
+  await expect(row('side')).toHaveText(['All', 'nato', 'pact']);
+  await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR']);
+  await row('side').getByText('pact', { exact: true }).click();
+  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR']);
+  await row('nation').getByText('USSR', { exact: true }).click();
+
+  expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
+  const filled = () => alice.evaluate(() => {
+    const probe = document.body.appendChild(Object.assign(document.createElement('span'), { style: 'background: var(--primary)' }));
+    const primary = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return [...document.querySelectorAll('.filter-row button')].filter((b) => getComputedStyle(b).backgroundColor === primary).map((b) => b.textContent);
+  });
+  await expect.poll(filled).toEqual(['pact', 'USSR']);
+});

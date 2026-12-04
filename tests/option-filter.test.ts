@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { filterIds, tabValues } from '../src/room/filter';
+import { filterIds, filterRows } from '../src/room/filter';
 import { turnsOf } from '../src/turns';
+import type { Preset } from '../src/model';
 import { makePreset, sideTagging, step } from './fixtures';
 
 const setup = () => {
@@ -9,34 +10,81 @@ const setup = () => {
 };
 
 describe('option filter', () => {
-  it('lists the distinct tag values as tabs', () => {
+  it('keeps only the items of the chosen side', () => {
     const { preset, turn, all } = setup();
 
-    expect(tabValues(preset, turn, all)).toEqual(['nato', 'pact']);
-  });
-
-  it('offers no tabs when the listed items share one tag value', () => {
-    const { preset, turn } = setup();
-
-    expect(tabValues(preset, turn, ['cav', 'ranger'])).toEqual([]);
-  });
-
-  it('keeps only the items of the chosen tab', () => {
-    const { preset, turn, all } = setup();
-
-    expect(filterIds(preset, turn, all, { query: '', tab: 'pact' })).toEqual(['gd', 'tank']);
+    expect(filterIds(preset, turn, all, { query: '', tags: { side: 'pact' } })).toEqual(['gd', 'tank']);
   });
 
   it('matches the search text on the name, ignoring case', () => {
     const { preset, turn, all } = setup();
 
-    expect(filterIds(preset, turn, all, { query: ' RAN', tab: null })).toEqual(['ranger']);
+    expect(filterIds(preset, turn, all, { query: ' RAN', tags: {} })).toEqual(['ranger']);
   });
 
-  it('treats a tab that no longer applies as all', () => {
+  it('treats a choice that no longer applies as all', () => {
     const { preset, turn, all } = setup();
 
-    expect(filterIds(preset, turn, ['cav', 'ranger'], { query: '', tab: 'pact' })).toEqual(['cav', 'ranger']);
-    expect(filterIds(preset, turn, all, { query: '', tab: 'gone' })).toEqual(all);
+    expect(filterIds(preset, turn, ['cav', 'ranger'], { query: '', tags: { side: 'pact' } })).toEqual(['cav', 'ranger']);
+    expect(filterIds(preset, turn, all, { query: '', tags: { side: 'gone' } })).toEqual(all);
+  });
+});
+
+/** WARNO-like divisions: every one has a side, all but `free` a nation. */
+const tagged = (tagging: Preset['tagging'] = sideTagging()) => {
+  const preset = makePreset([step('A', 'pick', 'divisions')], { tagging });
+  preset.pools.divisions.items = [
+    { id: 'cav', name: 'cav', tags: { side: 'nato', nation: 'US' } },
+    { id: 'ranger', name: 'ranger', tags: { side: 'nato', nation: 'UK' } },
+    { id: 'gd', name: 'gd', tags: { side: 'pact', nation: 'USSR' } },
+    { id: 'tank', name: 'tank', tags: { side: 'pact', nation: 'DDR' } },
+    { id: 'free', name: 'free', tags: { side: 'nato' } },
+  ];
+  return { preset, turn: turnsOf(preset)[0], all: ['cav', 'ranger', 'gd', 'tank', 'free'] };
+};
+const rows = (r: ReturnType<typeof filterRows>) => r.map((x) => [x.key, x.values, x.active]);
+
+describe('filter rows from item tags', () => {
+  it('offers one row per tag key, the preset tag first', () => {
+    const { preset, turn, all } = tagged();
+
+    expect(rows(filterRows(preset, turn, all, {}))).toEqual([['side', ['nato', 'pact'], null], ['nation', ['US', 'UK', 'USSR', 'DDR'], null]]);
+  });
+
+  it('offers only the nations of the chosen side', () => {
+    const { preset, turn, all } = tagged();
+
+    expect(rows(filterRows(preset, turn, all, { side: 'nato' }))).toEqual([['side', ['nato', 'pact'], 'nato'], ['nation', ['US', 'UK'], null]]);
+  });
+
+  it('keeps items without the chosen key only under All', () => {
+    const { preset, turn, all } = tagged();
+
+    expect([filterIds(preset, turn, all, { query: '', tags: {} }), filterIds(preset, turn, all, { query: '', tags: { nation: 'UK' } })]).toEqual([all, ['ranger']]);
+  });
+
+  it('drops a nation that the chosen side does not have', () => {
+    const { preset, turn, all } = tagged();
+    const tags = { side: 'pact', nation: 'UK' };
+
+    expect([filterRows(preset, turn, all, tags)[1].active, filterIds(preset, turn, all, { query: '', tags })]).toEqual([null, ['gd', 'tank']]);
+  });
+
+  it('reads the tags even without a side step', () => {
+    const { preset, turn, all } = tagged({ assignment: 'none' });
+
+    expect(filterRows(preset, turn, all, {}).map((x) => x.key)).toEqual(['side', 'nation']);
+  });
+
+  it('offers no rows for items without tags', () => {
+    const preset = makePreset([step('A', 'pick', 'maps')]);
+
+    expect(filterRows(preset, turnsOf(preset)[0], ['map-1', 'map-2'], {})).toEqual([]);
+  });
+
+  it('offers no row for a key with a single value', () => {
+    const { preset, turn } = tagged();
+
+    expect(filterRows(preset, turn, ['cav', 'free'], {})).toEqual([]);
   });
 });

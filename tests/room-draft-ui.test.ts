@@ -92,19 +92,58 @@ describe('turn timer', () => {
   });
 });
 
+const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent);
+const press = (root: HTMLElement, name: string) => [...root.querySelectorAll('.filter-row button')].find((b) => b.textContent === name)!.dispatchEvent(new MouseEvent('click'));
+/** Divisions with a side and a nation each, as in the WARNO data. */
+const nations = (steps: Parameters<typeof makePreset>[0]) => {
+  const preset = makePreset(steps, { tagging: sideTagging() });
+  preset.pools.divisions.items = [
+    { id: 'cav', name: 'cav', tags: { side: 'nato', nation: 'US' } },
+    { id: 'ranger', name: 'ranger', tags: { side: 'nato', nation: 'UK' } },
+    { id: 'gd', name: 'gd', tags: { side: 'pact', nation: 'USSR' } },
+    { id: 'tank', name: 'tank', tags: { side: 'pact', nation: 'DDR' } },
+  ];
+  return preset;
+};
+
 describe('item filter', () => {
   it('shows side tabs when the options carry two tag values', async () => {
     const { root } = await drafting(makePreset([step('A', 'pick', 'divisions')], { tagging: sideTagging() }));
 
-    expect([...root.querySelectorAll('.faction-tabs button')].map((b) => b.textContent)).toEqual(['All', 'nato', 'pact']);
+    expect(buttons(root.querySelector('[aria-label="Filter by side"]')!)).toEqual(['All', 'nato', 'pact']);
   });
 
   it('hides the other side after choosing a tab', async () => {
     const { root } = await drafting(makePreset([step('A', 'pick', 'divisions')], { tagging: sideTagging() }));
 
-    [...root.querySelectorAll('.faction-tabs button')].find((b) => b.textContent === 'pact')!.dispatchEvent(new MouseEvent('click'));
+    press(root, 'pact');
 
     expect(tiles(root)).toEqual(['gd', 'tank']);
+  });
+
+  it('shows one labelled row per item tag', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    expect([...root.querySelectorAll('.filter-row')].map((r) => [r.querySelector('.filter-key')!.textContent, r.querySelector('[role=group]')!.getAttribute('aria-label'), buttons(r)]))
+      .toEqual([['Side', 'Filter by side', ['All', 'nato', 'pact']], ['Nation', 'Filter by nation', ['All', 'US', 'UK', 'USSR', 'DDR']]]);
+  });
+
+  it('filters by nation and marks the pressed button', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    press(root, 'UK');
+
+    expect([tiles(root), [...root.querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent)]).toEqual([['ranger'], ['All', 'UK']]);
+  });
+
+  it('filters by nation inside the side sections and drops a section left empty', async () => {
+    const { a, root } = await drafting(nations([step('A', 'choose', 'side'), step('A', 'ban', 'divisions', { restrict: 'tag' })]));
+    await a.act('nato');
+    await flush();
+
+    press(root, 'DDR');
+
+    expect([[...root.querySelectorAll('.items-heading')].map((h) => h.textContent), tiles(root)]).toEqual([['PACT · this step'], ['tank']]);
   });
 
   it('has no filter for a short list without tags', async () => {

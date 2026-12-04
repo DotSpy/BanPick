@@ -6,7 +6,7 @@ import { finishedView } from '../results-view';
 import { timeline } from '../timeline';
 import { lobbySummary, stepLines } from '../preset-info';
 import { availableList, choiceOf, isAvailable, isBanned, otherTeam, pickersOf, TEAMS, shownList, sideSections, visibleHistory } from '../rules';
-import { filterIds, SEARCH_FROM, tabValues, type OptionFilter } from './filter';
+import { filterIds, filterRows, SEARCH_FROM, type FilterRow, type OptionFilter } from './filter';
 import { flipPanel } from './flip-view';
 import { captainsOf, heldByFlip, nameOf as captainName } from '../captains';
 import { flipPending } from '../flip';
@@ -188,17 +188,23 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const watchButton = btn('Watch', () => { watching = true; render(); }, { className: 'secondary' });
   nameBox.el.append(watchButton);
   let timerEl: HTMLElement | null = null;
-  let filter: OptionFilter = { query: '', tab: null };
+  let filter: OptionFilter = { query: '', tags: {} };
   let lastStep = -1;
   let afterRender = () => {};
   // The search box, tab row and log are created once so typing, focus and the log's open state survive live updates.
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
-  const tabRow = h('div', { className: 'faction-tabs', role: 'group', ariaLabel: 'Filter by group' });
-  const filterEl = h('div', { className: 'filter' }, search, tabRow);
-  const filterBar = (tabs: string[]) => {
-    const pick = (tab: string | null) => { filter = { ...filter, tab }; render(); };
-    const active = tabs.includes(filter.tab ?? '') ? filter.tab : null;
-    tabRow.replaceChildren(...(tabs.length ? [null, ...tabs] : []).map((t) => h('button', { type: 'button', className: 'tab', textContent: t ?? 'All', ariaPressed: String(t === active), onclick: () => pick(t) })));
+  const rowsEl = h('div', { className: 'filter-rows' });
+  const filterEl = h('div', { className: 'filter' }, search, rowsEl);
+  const filterBar = (rows: FilterRow[]) => {
+    const pick = (key: string, value: string | null) => {
+      const { [key]: _old, ...rest } = filter.tags;
+      filter = { ...filter, tags: value === null ? rest : { ...rest, [key]: value } };
+      render();
+    };
+    rowsEl.replaceChildren(...rows.map((r) => h('div', { className: 'filter-row' },
+      h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }),
+      h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
+        ...[null, ...r.values].map((v) => h('button', { type: 'button', className: 'tab', textContent: v ?? 'All', ariaPressed: String(v === r.active), onclick: () => pick(r.key, v) }))))));
     return filterEl;
   };
   const logList = h('ol', { className: 'history' });
@@ -271,15 +277,15 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const seen = visibleHistory(s, turn, viewer);
       const shown = shownList(s, turn, seen);
       if (turn.step !== lastStep) {
-        filter = { query: '', tab: null };
+        filter = { query: '', tags: {} };
         search.value = '';
         lastStep = turn.step;
       }
       const sections = sideSections(s, turn, seen);
-      const tabs = sections ? sections.map((x) => x.tag) : tabValues(s.preset, turn, shown);
-      const total = sections ? sections.reduce((n, x) => n + x.ids.length, 0) : shown.length;
+      const listed = sections ? sections.flatMap((x) => x.ids) : shown;
+      const rows = filterRows(s.preset, turn, listed, filter.tags);
       const refocus = document.activeElement === search;
-      if (tabs.length || total > SEARCH_FROM) body.push(filterBar(tabs));
+      if (rows.length || listed.length > SEARCH_FROM) body.push(filterBar(rows));
       const sel = room.selection;
       const grid = (ids: string[], size: number, offSide: boolean) => {
         const tiles = ids.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide));
@@ -288,9 +294,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       };
       let matched = 0;
       if (sections) {
-        const tab = tabs.includes(filter.tab ?? '') ? filter.tab : null;
-        for (const sec of sections.filter((x) => tab === null || x.tag === tab)) {
-          const ids = filterIds(s.preset, turn, sec.ids, { query: filter.query, tab: null });
+        const narrowed = rows.some((r) => r.active !== null);
+        for (const sec of sections) {
+          const ids = filterIds(s.preset, turn, sec.ids, filter, rows);
+          if (narrowed && !ids.length) continue;
           matched += ids.length;
           body.push(h('h3', { className: `items-heading${sec.current ? ' current' : ''}`, textContent: `${sec.tag.toUpperCase()} · ${sec.current ? 'this step' : 'not this step'}` }), grid(ids, sec.ids.length, !sec.current));
         }

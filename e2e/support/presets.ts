@@ -26,6 +26,7 @@ export type PresetKey =
   | 'random'
   | 'big'
   | 'sides'
+  | 'nations'
   | 'timed'
   | 'paused'
   | 'pauseStep'
@@ -68,6 +69,21 @@ export const presets: Record<PresetKey, Preset> = {
     step('B', 'pick', { pool: 'heroes', random: true }),
   ]),
   big: make('big', { heroes: { items: items('h', 40), scope: 'global' } }, [step('A', 'pick', { pool: 'heroes' }), step('B', 'pick', { pool: 'heroes' })]),
+  /** WARNO-like divisions tagged with a side and a nation, and no side step (as in the built-in WARNO presets). */
+  nations: make(
+    'nations',
+    {
+      divs: {
+        items: [
+          ...items('us', 4, { side: 'nato', nation: 'US' }),
+          ...items('uk', 4, { side: 'nato', nation: 'UK' }),
+          ...items('su', 4, { side: 'pact', nation: 'USSR' }),
+          ...items('dd', 4, { side: 'pact', nation: 'DDR' }),
+        ],
+      },
+    },
+    Array.from({ length: 12 }, (_, i) => step(i % 2 ? 'B' : 'A', i < 4 ? 'ban' : 'pick', { pool: 'divs' })),
+  ),
   sides: make(
     'sides',
     {
