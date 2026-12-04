@@ -116,11 +116,8 @@ export interface SideSection {
   current: boolean;
 }
 
-/**
- * The whole pool split by side for a side-restricted step, or null for other steps. A captain always gets the side they ban from
- * (the opponent's) first, so the order never changes between steps; spectators get the step's side first.
- */
-export function sideSections(ctx: Ctx, turn: Turn, history: Entry[], viewer: Team | null): SideSection[] | null {
+/** The whole pool split by side for a side-restricted step, the step's own side first, or null for other steps. */
+export function sideSections(ctx: Ctx, turn: Turn, history: Entry[]): SideSection[] | null {
   const { preset } = ctx;
   const tag = preset.tagging.tag;
   if (turn.restrict !== 'tag' || !tag) return null;
@@ -131,8 +128,7 @@ export function sideSections(ctx: Ctx, turn: Turn, history: Entry[], viewer: Tea
     value === own
       ? { tag: value, ids: shownList(ctx, turn, history), current: true }
       : { tag: value, ids: preset.pools[turn.target].items.filter((i) => i.tags?.[tag] === value).map((i) => i.id), current: false });
-  const first = viewer ? tags[otherTeam(viewer)] : own;
-  const lead = sections.find((x) => x.tag === first) ?? sections.find((x) => x.current)!;
+  const lead = sections.find((x) => x.current)!;
   return [lead, ...sections.filter((x) => x !== lead)];
 }
 

@@ -38,11 +38,11 @@ describe('whole pool in side sections', () => {
     expect(headings(await mount(a))).toEqual(['PACT · this step', 'NATO · not this step']);
   });
 
-  it('keeps that order while the opponent bans', async () => {
+  it('puts the step side first while the opponent bans', async () => {
     const { a, mount } = await sided();
     await a.act('gd');
 
-    expect(headings(await mount(a))).toEqual(['PACT · not this step', 'NATO · this step']);
+    expect(headings(await mount(a))).toEqual(['NATO · this step', 'PACT · not this step']);
   });
 
   it('greys the other side, keeping its ban cross', async () => {

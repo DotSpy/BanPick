@@ -84,6 +84,14 @@ describe('log', () => {
   });
 });
 
+describe('turn timer', () => {
+  it('shows the seconds left without a leading separator', async () => {
+    const { root } = await drafting(makePreset([step('A', 'pick', 'maps', { timer: 30 })]));
+
+    expect(root.querySelector('.timer')!.textContent).toMatch(/^\d+s$/);
+  });
+});
+
 describe('item filter', () => {
   it('shows side tabs when the options carry two tag values', async () => {
     const { root } = await drafting(makePreset([step('A', 'pick', 'divisions')], { tagging: sideTagging() }));

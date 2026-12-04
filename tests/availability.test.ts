@@ -172,7 +172,7 @@ describe('shown options', () => {
 
 describe('side sections', () => {
   const sided = () => started(makePreset([step('A', 'choose', 'side'), step('A', 'ban', 'divisions', { restrict: 'tag' }), step('B', 'ban', 'divisions', { restrict: 'tag' })], { tagging: sideTagging() }));
-  const view = (s: DraftState, viewer: Team | null) => sideSections(s, currentTurn(s)!, visibleHistory(s, currentTurn(s)!, viewer), viewer)!.map((x) => [x.tag, x.current, x.ids]);
+  const view = (s: DraftState, viewer: Team | null) => sideSections(s, currentTurn(s)!, visibleHistory(s, currentTurn(s)!, viewer))!.map((x) => [x.tag, x.current, x.ids]);
   const onBsBan = () => {
     const s = sided();
     applyPick(s, 'A', 'nato', 0, false);
@@ -187,8 +187,8 @@ describe('side sections', () => {
     expect(view(s, 'A')).toEqual([['pact', true, ['gd', 'tank']], ['nato', false, ['cav', 'ranger']]]);
   });
 
-  it('keeps the same order for that captain on the opponent step', () => {
-    expect(view(onBsBan(), 'A')).toEqual([['pact', false, ['gd', 'tank']], ['nato', true, ['cav', 'ranger']]]);
+  it('puts the step side first on the opponent step too', () => {
+    expect(view(onBsBan(), 'A')).toEqual([['nato', true, ['cav', 'ranger']], ['pact', false, ['gd', 'tank']]]);
   });
 
   it('puts the side the other captain bans from first for them', () => {
@@ -202,6 +202,6 @@ describe('side sections', () => {
   it('is null on steps without a side restriction', () => {
     const s = started(makePreset([step('A', 'pick', 'maps')]));
 
-    expect(sideSections(s, currentTurn(s)!, s.history, 'A')).toBeNull();
+    expect(sideSections(s, currentTurn(s)!, s.history)).toBeNull();
   });
 });

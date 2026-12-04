@@ -206,7 +206,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const log = h('details', { className: 'log' }, logSummary, logList);
   const showTimer = () => {
     const left = room.state ? secondsLeft(room.state, now()) : null;
-    if (timerEl) timerEl.textContent = left === null ? '' : ` · ${left}s`;
+    if (timerEl) timerEl.textContent = left === null ? '' : `${left}s`;
   };
 
   function render() {
@@ -275,7 +275,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
         search.value = '';
         lastStep = turn.step;
       }
-      const sections = sideSections(s, turn, seen, viewer);
+      const sections = sideSections(s, turn, seen);
       const tabs = sections ? sections.map((x) => x.tag) : tabValues(s.preset, turn, shown);
       const total = sections ? sections.reduce((n, x) => n + x.ids.length, 0) : shown.length;
       const refocus = document.activeElement === search;
