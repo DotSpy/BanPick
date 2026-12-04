@@ -1,36 +1,96 @@
 import { describe, expect, it } from 'vitest';
-import { loadRecent, rememberRecent } from '../src/recent';
+import { DRAFT_TTL_MS } from '../src/persist/docs';
+import { loadDrafts, RECENT_KEY, rememberDraft, setDraftSide, trackRoom } from '../src/recent';
 
 const memory = (seed?: string) => {
   let v = seed ?? null;
   return { getItem: () => v, setItem: (_k: string, x: string) => void (v = x) };
 };
 
-describe('recent presets', () => {
+const NOW = 1_800_000_000_000;
+const draft = (roomId: string, at = NOW) => ({ roomId, presetRef: `builtin-${roomId}`, name: `Preset ${roomId}`, at });
+
+describe('recent drafts', () => {
+  it('uses its own storage key', () => {
+    expect(RECENT_KEY).toBe('banpick-recent-drafts');
+  });
+
   it('is empty with no history', () => {
-    expect(loadRecent(memory())).toEqual([]);
+    expect(loadDrafts(memory(), NOW)).toEqual([]);
   });
 
-  it('puts the newest first and drops repeats', () => {
+  it('puts the newest first and keeps one entry per room', () => {
     const s = memory();
-    rememberRecent('a', s);
-    rememberRecent('b', s);
+    rememberDraft(draft('a', NOW - 2), s, NOW);
+    rememberDraft(draft('b', NOW - 1), s, NOW);
 
-    expect(rememberRecent('a', s)).toEqual(['a', 'b']);
+    expect(rememberDraft(draft('a', NOW), s, NOW).map((d) => d.roomId)).toEqual(['a', 'b']);
   });
 
-  it('keeps only the last three', () => {
+  it('keeps the side when the same room is opened again', () => {
     const s = memory();
-    ['a', 'b', 'c', 'd'].forEach((id) => rememberRecent(id, s));
+    rememberDraft({ ...draft('a'), side: 'B' }, s, NOW);
 
-    expect(loadRecent(s)).toEqual(['d', 'c', 'b']);
+    expect(rememberDraft(draft('a', NOW + 5), s, NOW)[0]).toEqual({ ...draft('a', NOW + 5), side: 'B' });
+  });
+
+  it('keeps only the last ten', () => {
+    const s = memory();
+    for (let i = 0; i < 12; i++) rememberDraft(draft(`r${i}`, NOW - 100 + i), s, NOW);
+
+    expect(loadDrafts(s, NOW).map((d) => d.roomId)).toEqual(['r11', 'r10', 'r9', 'r8', 'r7', 'r6', 'r5', 'r4', 'r3', 'r2']);
+  });
+
+  it('drops drafts older than rooms live', () => {
+    const s = memory();
+    rememberDraft(draft('old', NOW - DRAFT_TTL_MS), s, NOW);
+    rememberDraft(draft('new', NOW - DRAFT_TTL_MS + 1), s, NOW);
+
+    expect(loadDrafts(s, NOW).map((d) => d.roomId)).toEqual(['new']);
   });
 
   it('ignores corrupt stored data', () => {
-    expect(loadRecent(memory('{not json'))).toEqual([]);
+    expect(loadDrafts(memory('{not json'), NOW)).toEqual([]);
   });
 
-  it('ignores stored data that is not a list of ids', () => {
-    expect(loadRecent(memory('[1,"a",null]'))).toEqual(['a']);
+  it('ignores stored entries with missing or wrong fields', () => {
+    const good = { ...draft('a'), side: null };
+    const s = memory(JSON.stringify([1, null, { roomId: 'x' }, { ...good, side: 'C' }, good]));
+
+    expect(loadDrafts(s, NOW)).toEqual([good]);
+  });
+
+  it('sets the side without moving the entry', () => {
+    const s = memory();
+    rememberDraft(draft('a', NOW - 1), s, NOW);
+    rememberDraft(draft('b'), s, NOW);
+    setDraftSide('a', 'A', s);
+
+    expect(loadDrafts(s, NOW).map((d) => [d.roomId, d.side])).toEqual([['b', null], ['a', 'A']]);
+  });
+
+  it('survives storage that refuses writes', () => {
+    const s = { getItem: () => null, setItem: () => { throw new Error('quota'); } };
+
+    expect(rememberDraft(draft('a'), s, NOW).map((d) => d.roomId)).toEqual(['a']);
+  });
+});
+
+describe('trackRoom', () => {
+  const fakeRoom = () => {
+    const fns: (() => void)[] = [];
+    return { role: 'spec', subscribe: (fn: () => void) => void fns.push(fn), emit() { fns.forEach((f) => f()); } };
+  };
+
+  it('records the room as watching, then the side once this browser takes one, and keeps it after leaving', () => {
+    const s = memory();
+    const room = fakeRoom();
+    trackRoom(room, { roomId: 'r', presetRef: 'p', name: 'N' }, s, () => NOW);
+    const before = loadDrafts(s, NOW)[0].side;
+    room.role = 'B'; room.emit();
+    const taken = loadDrafts(s, NOW)[0].side;
+    room.role = 'spec'; room.emit();
+
+    expect([before, taken, loadDrafts(s, NOW)[0]]).toEqual([null, 'B', { roomId: 'r', presetRef: 'p', name: 'N', side: 'B', at: NOW }]);
   });
 });

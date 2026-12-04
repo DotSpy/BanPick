@@ -140,49 +140,70 @@ describe('launcher, recently used', () => {
     { id: 'one', preset: makePreset([step('A', 'ban', 'maps')]), tag: 'Generic' },
     { id: 'two', preset: { ...makePreset([step('B', 'ban', 'maps')]), name: 'Second' }, tag: 'WARNO' },
   ];
-  const mount = (storage = memory()) => {
+  const NOW = new Date(2026, 11, 4, 18, 0).getTime();
+  const at = (...d: [number, number, number, number?, number?]) => new Date(...d).getTime();
+  const drafts = (...list: object[]) => memory({ 'banpick-recent-drafts': JSON.stringify(list) });
+  const mount = (storage = memory(), opened: string[] = []) => {
     const root = document.createElement('div');
-    mountLauncher(root, { groups: [{ label: 'All', presets: entries }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage, open: () => {} });
+    mountLauncher(root, { groups: [{ label: 'All', presets: entries }], base: 'http://h/', newId: () => 'fresh', onEditCopy: () => {}, builder: document.createElement('div'), storage, open: (u) => opened.push(u), now: () => NOW });
     return root;
   };
+  const rows = (root: HTMLElement) => [...root.querySelectorAll('.recent .recent-row')];
 
   it('hides the section while there is no history', () => {
     expect((mount().querySelector('.recent') as HTMLElement).hidden).toBe(true);
   });
 
-  it('shows the presets used before, newest first', () => {
-    const root = mount(memory({ 'banpick-recent': JSON.stringify(['two', 'one']) }));
+  it('lists the drafts opened before, newest first, with when and which side', () => {
+    const root = mount(drafts(
+      { roomId: 'r1', presetRef: 'builtin-two', name: 'Second', side: 'A', at: at(2026, 11, 4, 14, 2) },
+      { roomId: 'r2', presetRef: 'p9', name: 'Mine - 5v5', side: null, at: at(2026, 11, 3, 9, 0) },
+      { roomId: 'r3', presetRef: 'builtin-one', name: 'Test', side: 'B', at: at(2026, 10, 28, 12, 0) },
+    ));
 
-    expect([...root.querySelectorAll('.recent .recent-chip')].map((c) => c.textContent)).toEqual(['Second', 'Test']);
+    expect(rows(root).map((r) => [r.querySelector('.recent-open')!.textContent, r.querySelector('.recent-meta')!.textContent])).toEqual([
+      ['Second', 'Today 14:02 \u00b7 you: Team A'],
+      ['Mine', 'Yesterday \u00b7 watching'],
+      ['Test', 'Nov 28 \u00b7 you: Team B'],
+    ]);
   });
 
-  it('remembers a preset once a room is created from it', () => {
+  it('links each row back to its room', () => {
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'builtin-two', name: 'Second', side: null, at: NOW }));
+
+    expect((root.querySelector('.recent-open') as HTMLAnchorElement).getAttribute('href')).toBe('http://h/#room/r1/builtin-two');
+  });
+
+  it('starts a new room with the same preset from Rematch', () => {
+    const opened: string[] = [];
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'p9', name: 'Mine', side: null, at: NOW }), opened);
+
+    click(root, 'Rematch');
+
+    expect(opened).toEqual(['http://h/#room/fresh/p9']);
+  });
+
+  it('selects the preset of the newest draft by default', () => {
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'builtin-two', name: 'Second', side: null, at: NOW }));
+
+    expect((root.querySelector('input[value=two]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('selects the first card when the newest draft used a saved preset', () => {
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'p9', name: 'Mine', side: null, at: NOW }));
+
+    expect((root.querySelector('input[value=one]') as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('no longer writes the old preset list', () => {
     const storage = memory();
     const root = mount(storage);
     pickCard(root, 'two');
 
     click(root, 'Start draft');
+    click(root, 'Edit copy');
 
-    expect([storage.getItem('banpick-recent'), (root.querySelector('.recent') as HTMLElement).hidden]).toEqual(['["two"]', false]);
-  });
-
-  it('selects the most recently used preset by default', () => {
-    const root = mount(memory({ 'banpick-recent': '["two","one"]' }));
-    expect((root.querySelector('input[value=two]') as HTMLInputElement).checked).toBe(true);
-  });
-
-  it('selects a preset again from its chip', () => {
-    const root = mount(memory({ 'banpick-recent': '["two"]' }));
-
-    (root.querySelector('.recent .recent-chip') as HTMLElement).click();
-
-    expect((root.querySelector('input[value=two]') as HTMLInputElement).checked).toBe(true);
-  });
-
-  it('ignores remembered ids that no longer exist', () => {
-    const root = mount(memory({ 'banpick-recent': '["gone"]' }));
-
-    expect((root.querySelector('.recent') as HTMLElement).hidden).toBe(true);
+    expect(storage.getItem('banpick-recent')).toBeNull();
   });
 });
 

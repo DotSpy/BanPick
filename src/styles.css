@@ -281,8 +281,10 @@ ol, ul { margin: var(--s-2) 0; padding-left: 0; list-style: none; }
 .draft-details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .recent { margin-bottom: var(--s-4); }
 .recent h3 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-#app button.recent-chip { margin: 0 var(--s-2) 0 0; min-height: 36px; padding: var(--s-1) var(--s-3); background: var(--surface-2); color: var(--text); border-color: var(--line); }
-#app button.recent-chip:hover:not(:disabled) { background: var(--info-bg); border-color: var(--primary); color: var(--text); }
+.recent-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.recent-open { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.recent-meta { flex: 1 1 10rem; color: var(--muted); font-size: var(--fs-sm); }
+#app button.recent-rematch { margin: 0; min-height: 36px; padding: var(--s-1) var(--s-3); }
 .preset-preview { border: 1px solid var(--line); padding: clamp(1rem, 2vw, 1.5rem); box-shadow: var(--shadow); border-radius: var(--radius); background: var(--surface-2); position: sticky; top: var(--s-4); }
 .preset-preview h3 { margin: 0; }
 .preview-totals { font-size: var(--fs-sm); }

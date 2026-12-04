@@ -62,28 +62,51 @@ test('Edit copy opens the builder with that preset', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Preset name' })).toHaveValue('Captains Mode');
 });
 
-test('recently used keeps the last three and survives reload', async ({ page }) => {
-  await page.goto('/');
+test('recently used lists the drafts opened, reopens them and starts rematches', async ({ page }) => {
   const radios = page.getByRole('radio');
+  const rooms: string[] = [];
   const titles: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 2; i++) {
     await page.goto('/');
     await radios.nth(i).check();
     titles.push((await preview(page).getByRole('heading', { level: 3 }).innerText()).trim());
     await page.getByRole('button', { name: 'Start draft' }).click();
-    await expect(page).toHaveURL(/#room\//);
     await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
+    rooms.push(new URL(page.url()).hash);
   }
   await page.goto('/');
+  await page.reload();
 
-  const chips = page.locator('.recent').getByRole('button');
+  const rows = page.locator('.recent .recent-row');
   await expect(page.getByRole('heading', { name: 'Recently used' })).toBeVisible();
-  await expect(chips).toHaveCount(3);
-  await expect(chips).toHaveText([titles[3], titles[2], titles[1]]);
-
-  await chips.nth(2).click();
+  await expect(rows.locator('.recent-open')).toHaveText([titles[1], titles[0]]);
+  await expect(rows.locator('.recent-meta')).toHaveText([/^Today \d\d:\d\d · watching$/, /watching$/]);
   await expect(card(page, new RegExp(titles[1]))).toBeChecked();
-  await expect(preview(page).getByRole('heading', { level: 3 })).toHaveText(titles[1]);
+
+  await rows.nth(1).locator('.recent-open').click();
+  await expect(page).toHaveURL(new RegExp(`${rooms[0]}$`));
+  await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
+
+  // Reopening moved that room to the top, so its Rematch comes first
+  await page.goto('/');
+  await expect(rows.locator('.recent-open')).toHaveText([titles[0], titles[1]]);
+  await rows.nth(0).getByRole('button', { name: 'Rematch' }).click();
+  await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
+  const [, roomId, ref] = new URL(page.url()).hash.split('/');
+  const [, firstId, firstRef] = rooms[0].split('/');
+  expect([roomId !== firstId, ref]).toEqual([true, firstRef]);
+});
+
+test('recently used rows fit a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Start draft' }).click();
+  await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
+  await page.goto('/');
+
+  const recent = page.locator('.recent');
+  await expect(recent.locator('.recent-row')).toHaveCount(1);
+  expect(await recent.evaluate((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= 390)).toBe(true);
 });
 
 test('width and theme persist and apply before first paint', async ({ page }) => {

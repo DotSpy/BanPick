@@ -14,6 +14,7 @@ import { loadPreset, savePreset } from './persist/presets';
 import { Room } from './room/room';
 import { firestoreDraftStore } from './room/firestore';
 import { mountRoom } from './room/view';
+import { trackRoom } from './recent';
 import { parseRoute, presetHash, roomHash } from './route';
 import { builtinPresets, presetGroups } from './builtins';
 import type { Preset } from './model';
@@ -38,6 +39,7 @@ async function openRoom(roomId: string, presetRef: string) {
   if (typeof preset === 'string') return show(preset);
   const room = new Room({ store: firestoreDraftStore(db), roomId, preset, uid: await currentUid(), now: Date.now });
   await room.open();
+  trackRoom(room, { roomId, presetRef, name: preset.name });
   document.title = `${preset.name} \u00b7 BanPick`;
   mountRoom(root, room, Date.now, location.href, { name: preset.name, edit: base() + presetHash(presetRef), again: base() + roomHash(shortId(), presetRef) });
 }
