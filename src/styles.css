@@ -314,11 +314,13 @@ textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 40%,
 .ai-result:empty { display: none; }
 @media (max-width: 52rem) { .ai-steps { grid-template-columns: minmax(0, 1fr); } }
 .ai-panel label { display: grid; gap: var(--s-1); }
-.brief-kind { display: inline-flex; margin-top: var(--s-2); padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+.brief-kind { display: inline-flex; margin-top: var(--s-2); }
+/* A joined segmented switch: the AI brief kind and the first draft filter row */
+.brief-kind, .faction-tabs.switch { padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
 #app .brief-kind button { margin: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
 #app .brief-kind button:not([aria-pressed='true']):hover:not(:disabled) { background: transparent; color: var(--text); }
 #app .brief-kind button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--primary); }
-@media (forced-colors: active) { #app .brief-kind button[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: -2px; } #app .brief-kind button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; } }
+@media (forced-colors: active) { #app .brief-kind button[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: -2px; } #app .brief-kind button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; } }
 .ai-panel textarea { width: 100%; }
 .json-error { color: var(--danger); font-weight: 600; }
 .json-error:empty { display: none; }
@@ -654,7 +656,18 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 .faction-tabs { display: flex; flex-wrap: wrap; gap: var(--s-1); min-width: 0; }
 #app .faction-tabs button.tab { margin: 0; border: 1px solid var(--line); border-radius: 999px; padding-inline: var(--s-3); color: var(--muted); text-transform: uppercase; font-size: 0.8125rem; }
 #app .faction-tabs button.tab:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
-#app .faction-tabs button.tab[aria-pressed='true'], #app .faction-tabs button.tab[aria-pressed='true']:hover { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+#app .faction-tabs button.tab:disabled { opacity: 0.45; border-style: dashed; }
+.faction-tabs.switch { flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; }
+#app .faction-tabs.switch button.tab { border: 0; padding-inline: var(--s-4); }
+#app .faction-tabs.switch button.tab + button.tab { box-shadow: inset 1px 0 0 var(--line); }
+#app .faction-tabs.switch button.tab[aria-pressed='true'] + button.tab { box-shadow: none; }
+#app .faction-tabs.switch button.tab[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); box-shadow: none; }
+/* Only a start frame: each tile ends at its own opacity, so greyed tiles do not flash bright */
+@keyframes tile-in { from { opacity: 0; } }
+.items button.fade-in { animation: tile-in 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .items button.fade-in { animation: none; } }
+#app .faction-tabs.pills button.tab { padding-inline: var(--s-2); font-size: var(--fs-sm); }
+#app .faction-tabs.pills button.tab[aria-pressed='true'] { background: var(--info-bg); border-color: var(--primary); color: var(--text); }
 @media (max-width: 40rem) {
   .filter-rows { flex: 1 1 100%; }
   .faction-tabs { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
@@ -759,7 +772,7 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 @keyframes coin-land-back { from { transform: rotateY(0); } to { transform: rotateY(1980deg); } }
 .coin.spin.land-front { animation: coin-land-front 1.5s cubic-bezier(0.2, 0.7, 0.3, 1); }
 .coin.spin.land-back { animation: coin-land-back 1.5s cubic-bezier(0.2, 0.7, 0.3, 1); }
-@keyframes coin-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .coin.spin.land-front, .coin.spin.land-back { animation: coin-fade 0.3s ease-out; }
+  .coin.spin.land-front, .coin.spin.land-back { animation: fade-in 0.3s ease-out; }
 }

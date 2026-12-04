@@ -221,17 +221,19 @@ test('the filter offers a row per item tag and shows the pressed value', async (
   await expect(row('side')).toHaveText(['All', 'nato', 'pact']);
   await expect(row('nation')).toHaveText(['All', 'US', 'UK', 'USSR', 'DDR', 'BEL', 'CAN', 'DK', 'ESP', 'FRA', 'GER', 'NL', 'BR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('side').getByText('pact', { exact: true }).click();
-  await expect(row('nation')).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
+  await expect(row('nation').and(alice.locator(':enabled'))).toHaveText(['All', 'USSR', 'DDR', 'CZ', 'POL', 'CUB', 'VE']);
   await row('nation').getByText('USSR', { exact: true }).click();
 
   expect(new Set((await tileTitles(alice)).map((t) => t!.split(' ')[0]))).toEqual(new Set(['Su']));
-  const filled = () => alice.evaluate(() => {
+  // The side switch fills its pressed segment; a pressed nation pill is only outlined in the primary colour.
+  const looks = () => alice.evaluate(() => {
     const probe = document.body.appendChild(Object.assign(document.createElement('span'), { style: 'background: var(--primary)' }));
     const primary = getComputedStyle(probe).backgroundColor;
     probe.remove();
-    return [...document.querySelectorAll('.filter-row button')].filter((b) => getComputedStyle(b).backgroundColor === primary).map((b) => b.textContent);
+    const pressed = [...document.querySelectorAll('.filter-row button[aria-pressed=true]')].map((b) => getComputedStyle(b));
+    return pressed.map((c) => [c.backgroundColor === primary, c.borderTopColor === primary]);
   });
-  await expect.poll(filled).toEqual(['pact', 'USSR']);
+  await expect.poll(looks).toEqual([[true, false], [false, true]]);
 });
 
 test('the order strip is one row on a 390px phone and follows the turn', async ({ page, player }) => {
@@ -299,4 +301,28 @@ test('a long filter row keeps its scroll and focus when a value is pressed on a 
   await expect(nations.getByRole('button', { name: 'VE', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect((await row()).left).toBeGreaterThan(100);
   await expect(nations.getByRole('button', { name: 'VE', exact: true })).toBeFocused();
+});
+
+test('nation buttons stay in place when a side is pressed', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const row = (key: string) => alice.getByRole('group', { name: `Filter by ${key}` }).getByRole('button');
+  const places = () => row('nation').evaluateAll((bs) => bs.map((b) => `${b.textContent}@${Math.round(b.getBoundingClientRect().left)},${Math.round(b.getBoundingClientRect().top)}`));
+  const before = await places();
+
+  await row('side').getByText('nato', { exact: true }).click();
+  await expect(row('nation').getByText('USSR', { exact: true })).toBeDisabled();
+  const onNato = await places();
+  await row('side').getByText('pact', { exact: true }).click();
+  await expect(row('nation').getByText('US', { exact: true })).toBeDisabled();
+
+  expect([onNato, await places()]).toEqual([before, before]);
+});
+
+test('the side switch does not clip the keyboard focus ring on desktop', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const side = alice.getByRole('group', { name: 'Filter by side' });
+
+  await side.getByRole('button', { name: 'nato', exact: true }).focus();
+
+  expect(await side.evaluate((g) => [g.className, getComputedStyle(g).overflowX, getComputedStyle(g).overflowY])).toEqual(['faction-tabs switch', 'visible', 'visible']);
 });

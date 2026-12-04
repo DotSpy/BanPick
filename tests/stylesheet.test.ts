@@ -9,6 +9,14 @@ describe('stylesheet', () => {
     expect(read('../src/main.ts')).toMatch(/^import '\.\/styles\.css';/);
   });
 
+  it('fades tiles in to their own opacity, so greyed tiles do not flash bright', () => {
+    const css = read('../src/styles.css');
+    const name = /\.items button\.fade-in \{ animation: ([\w-]+)/.exec(css)![1];
+    const frames = css.slice(css.indexOf(`@keyframes ${name} {`)).split('\n')[0];
+
+    expect(frames).not.toMatch(/\bto\b|100%/);
+  });
+
   it('styles the classes the views render', () => {
     const css = read('../src/styles.css');
 

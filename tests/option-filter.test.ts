@@ -36,19 +36,26 @@ const tagged = (tagging: Preset['tagging'] = sideTagging()) => {
   preset.pools.divisions.items = [...nationDivisions(), { id: 'free', name: 'free', tags: { side: 'nato' } }];
   return { preset, turn: turnsOf(preset)[0], all: ['cav', 'ranger', 'gd', 'tank', 'free'] };
 };
-const rows = (r: ReturnType<typeof filterRows>) => r.map((x) => [x.key, x.values, x.active]);
+const rows = (r: ReturnType<typeof filterRows>) => r.map((x) => [x.key, x.values, x.open, x.active]);
 
 describe('filter rows from item tags', () => {
+  it('hides a row with nothing left to press under the rows above', () => {
+    const { preset, turn } = tagged();
+    preset.pools.divisions.items = [{ id: 'n1', name: 'n1', tags: { side: 'nato' } }, { id: 'n2', name: 'n2', tags: { side: 'nato' } }, ...nationDivisions().filter((i) => i.tags.side === 'pact')];
+
+    expect(filterRows(preset, turn, ['n1', 'n2', 'gd', 'tank'], { side: 'nato' }).map((r) => r.key)).toEqual(['side']);
+  });
+
   it('offers one row per tag key, the preset tag first', () => {
     const { preset, turn, all } = tagged();
 
-    expect(rows(filterRows(preset, turn, all, {}))).toEqual([['side', ['nato', 'pact'], null], ['nation', ['US', 'UK', 'USSR', 'DDR'], null]]);
+    expect(rows(filterRows(preset, turn, all, {}))).toEqual([['side', ['nato', 'pact'], ['nato', 'pact'], null], ['nation', ['US', 'UK', 'USSR', 'DDR'], ['US', 'UK', 'USSR', 'DDR'], null]]);
   });
 
-  it('offers only the nations of the chosen side', () => {
+  it('keeps every nation but leaves only the chosen side open', () => {
     const { preset, turn, all } = tagged();
 
-    expect(rows(filterRows(preset, turn, all, { side: 'nato' }))).toEqual([['side', ['nato', 'pact'], 'nato'], ['nation', ['US', 'UK'], null]]);
+    expect(rows(filterRows(preset, turn, all, { side: 'nato' }))).toEqual([['side', ['nato', 'pact'], ['nato', 'pact'], 'nato'], ['nation', ['US', 'UK', 'USSR', 'DDR'], ['US', 'UK'], null]]);
   });
 
   it('keeps items without the chosen key only under All', () => {
