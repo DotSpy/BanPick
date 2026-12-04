@@ -226,28 +226,30 @@ describe('launcher preview of a pause step', () => {
 
 describe('shared preset quick start', () => {
   const preset = makePreset([step('A', 'ban', 'maps')]);
+  const settle = () => new Promise((r) => setTimeout(r, 0));
   const setup = (ref: string | null, saveLinked?: (p: typeof preset) => Promise<string>) => {
     const root = document.createElement('div');
     const opened: string[] = [];
     const launcher = mountLauncher(root, { groups: [], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), open: (url) => opened.push(url), linked: { preset, ref }, saveLinked });
     return { root, opened, launcher };
   };
-  it('starts a saved shared preset without opening the builder', () => {
+  it('starts a saved shared preset without opening the builder', async () => {
     const { root, opened } = setup('saved');
     expect(root.querySelector('[role=tab]')?.getAttribute('aria-selected')).toBe('true');
     click(root, 'Start draft');
+    await settle();
     expect(opened).toEqual(['http://h/#room/r/saved']);
   });
   it('saves a compressed shared preset before opening its room', async () => {
     const { root, opened } = setup(null, async () => 'new');
     click(root, 'Start draft');
-    await Promise.resolve();
+    await settle();
     expect(opened).toEqual(['http://h/#room/r/new']);
   });
   it('shows an error instead of opening a room when saving fails', async () => {
     const { root, opened } = setup(null, async () => { throw new Error('offline'); });
     click(root, 'Start draft');
-    await Promise.resolve();
+    await settle();
     expect(opened).toEqual([]);
     expect(root.querySelector('.launch-status')?.textContent).toBe('Could not start draft: offline');
   });
@@ -255,8 +257,9 @@ describe('shared preset quick start', () => {
     const saved: unknown[] = [];
     const { root, opened } = setup(null, async (p) => { saved.push(p); return 'new'; });
     click(root, 'Start draft');
-    await Promise.resolve();
+    await settle();
     click(root, 'Start draft');
+    await settle();
     expect(saved).toEqual([preset]);
     expect(opened).toEqual(['http://h/#room/r/new', 'http://h/#room/r/new']);
   });
@@ -270,19 +273,21 @@ describe('shared preset quick start', () => {
     expect(root.querySelector('.preset-preview h3')?.textContent).toBe(edited.name);
     expect(root.querySelector('.card-head strong')?.textContent).toBe(edited.name);
     click(root, 'Start draft');
-    await Promise.resolve();
+    await settle();
     expect(saved).toEqual([edited]);
     expect(opened).toEqual(['http://h/#room/r/copy']);
     launcher.builderChanged(preset);
     click(root, 'Start draft');
+    await settle();
     expect(opened[1]).toBe('http://h/#room/r/original');
   });
-  it('reuses the reference when the shared copy was saved in the builder', () => {
+  it('reuses the reference when the shared copy was saved in the builder', async () => {
     const { root, opened, launcher } = setup('original');
     const edited = { ...preset, name: 'Saved copy' };
     launcher.builderChanged(edited);
     launcher.builderSaved(edited, 'copy');
     click(root, 'Start draft');
+    await settle();
     expect(opened).toEqual(['http://h/#room/r/copy']);
   });
 
