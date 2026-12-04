@@ -8,7 +8,7 @@ import { themeToggle } from './theme';
 import { widthControl } from './width';
 import { settingsMenu } from './settings';
 import { installIconPreview } from './preview';
-import { currentUid, db } from './firebase';
+import { authChecked, currentUid, db } from './firebase';
 import { firestorePresetStore } from './persist/firestore';
 import { loadPreset, savePreset } from './persist/presets';
 import { Room } from './room/room';
@@ -84,9 +84,9 @@ const base = () => location.origin + location.pathname;
 
 const route = parseRoute(location.hash);
 window.addEventListener('hashchange', () => location.reload());
-const start =
+const start = authChecked.then(() =>
   route.kind === 'room' ? openRoom(route.roomId, route.presetRef)
   : route.kind === 'preset' ? openSavedPreset(route.presetId)
   : route.kind === 'builder' ? openBuilder(route.code)
-  : Promise.resolve(show(route.reason));
+  : show(route.reason));
 start.catch((e) => show(String(e)));

@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, signInAnonymously } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
+import { dropDeletedUser } from './auth-user';
 import { emulatorHosts } from './emulators';
 
 /** Firebase web config comes from VITE_FIREBASE_* variables (see README). These identify the project and are not secrets. */
@@ -25,9 +26,12 @@ if (env.VITE_FIREBASE_EMULATORS === 'true' && db && auth) {
   connectAuthEmulator(auth, h.auth, { disableWarnings: true });
 }
 
+/** Settles once a stored user the server deleted is signed out; await it before any Firestore call. */
+export const authChecked: Promise<void> = auth ? dropDeletedUser(auth) : Promise.resolve();
+
 /** One anonymous uid per browser profile. Seats and preset ownership are bound to it. */
 export async function currentUid(): Promise<string> {
   if (!auth) throw new Error('Firebase is not configured');
-  await auth.authStateReady();
+  await authChecked;
   return auth.currentUser?.uid ?? (await signInAnonymously(auth)).user.uid;
 }
