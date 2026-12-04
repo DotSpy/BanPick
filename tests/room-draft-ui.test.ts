@@ -163,27 +163,54 @@ describe('item filter', () => {
     expect([...root.querySelectorAll('.filter-row [role=group]')].map((g) => g.className)).toEqual(['faction-tabs switch', 'faction-tabs pills']);
   });
 
-  const fading = (root: HTMLElement) => [...root.querySelectorAll('.items')].map((g) => g.classList.contains('fade-in'));
+  const fading = (root: HTMLElement) => [...root.querySelectorAll('.items button.fade-in')].map((b) => b.textContent);
 
-  it('fades the tiles in after a filter button, but not after a live update', async () => {
+  it('fades in only the tiles a filter button brings back, not on a live update', async () => {
     const { a, root } = await drafting(nations([step('A', 'pick', 'divisions')]));
 
     press(root, 'UK');
-    const pressed = fading(root);
+    const narrowed = fading(root);
+    press(root, 'All');
+    const widened = fading(root);
     await a.select('ranger');
     await flush();
 
-    expect([pressed, fading(root)]).toEqual([[true], [false]]);
+    expect([narrowed, widened, fading(root)]).toEqual([[], ['cav', 'gd', 'tank'], []]);
   });
 
-  it('fades the tiles in after typing a search', async () => {
+  it('does not fade tiles that stay while typing a search', async () => {
     const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
     const search = root.querySelector<HTMLInputElement>('.filter input')!;
+    const type = (text: string) => {
+      search.value = text;
+      search.dispatchEvent(new Event('input'));
+    };
 
-    search.value = 'ra';
-    search.dispatchEvent(new Event('input'));
+    type('ra');
+    const typed = fading(root);
+    type('');
 
-    expect(fading(root)).toEqual([true]);
+    expect([typed, fading(root)]).toEqual([[], ['cav', 'gd', 'tank']]);
+  });
+
+  it('keeps the side tag as the switch on a step that lists one side only', async () => {
+    const preset = nations([step('A', 'pick', 'divisions')]);
+    preset.tagging = { assignment: 'none' };
+    preset.pools.divisions.items = nationDivisions().filter((i) => i.tags.side === 'pact');
+    const { root } = await drafting(preset);
+
+    expect([...root.querySelectorAll('.filter-row [role=group]')].map((g) => g.className)).toEqual(['faction-tabs pills']);
+  });
+
+  it('moves focus to All when the focused value comes back greyed', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+    document.body.append(root);
+    [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Filter by nation"] button')].find((b) => b.textContent === 'USSR')!.focus();
+
+    press(root, 'nato');
+
+    expect([document.activeElement?.textContent, document.activeElement?.closest('[role=group]')?.getAttribute('aria-label')]).toEqual(['All', 'Filter by nation']);
+    root.remove();
   });
 
   it('clears a nation choice when the side changes, so it does not come back', async () => {

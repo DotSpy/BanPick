@@ -21,7 +21,7 @@ const itemsOf = (preset: Preset, turn: Turn) => (turn.action === 'choose' ? [] :
 
 /**
  * One row per tag key the listed items carry with at least two values, the preset's own tag first, then in the order the
- * keys first appear. Every value stays in pool order, so buttons never move; a row's open values are those left by the active choices of the rows above it.
+ * keys first appear. Every value stays in pool order, so buttons never move; a row's open values are those left by the active choices of the rows above it, and a row with none is left out.
  */
 export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Record<string, string>): FilterRow[] {
   const shown = new Set(ids);
@@ -34,6 +34,7 @@ export function filterRows(preset: Preset, turn: Turn, ids: string[], tags: Reco
     const values = valuesOf(listed, key);
     if (values.length < 2) continue;
     const open = left === listed ? values : valuesOf(left, key);
+    if (!open.length) continue;
     const active = open.includes(tags[key]) ? tags[key] : null;
     rows.push({ key, values, open, active });
     if (active !== null) left = left.filter((i) => i.tags?.[key] === active);

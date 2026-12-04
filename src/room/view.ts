@@ -195,14 +195,16 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let lastStep = -1;
   let afterRender = () => {};
   let restoreRows = () => {};
+  // The tiles on screen after the last render: a filter change fades in only the ones it brings back.
+  let onScreen = new Set<string>();
   let activeChip = -1;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(true); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
-  // The first row (the preset's main tag, else the first tag the items carry; WARNO: side) is a joined switch, the others pills, so the rows read differently.
-  const filterBar = (rows: FilterRow[]) => {
+  // The main tag's row (the preset's tag, else the first tag on the pool's items; WARNO: side) is a joined switch, the others pills, so the rows read differently.
+  const filterBar = (rows: FilterRow[], main: string | undefined) => {
     // A choice narrows the rows below it, so changing it drops their choices instead of leaving them to come back later.
     const pick = (key: string, value: string | null) => {
       const above = rows.slice(0, rows.findIndex((r) => r.key === key)).filter((r) => r.active !== null);
@@ -214,8 +216,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     const scrolls = new Map(groups().map((g) => [g.dataset.key, g.scrollLeft]));
     const focused = rowsEl.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
     const focusAt = focused && { key: focused.parentElement!.dataset.key, label: focused.textContent };
-    rowsEl.replaceChildren(...rows.map((r, i) => {
-      const group = h('div', { className: `faction-tabs ${i === 0 ? 'switch' : 'pills'}`, role: 'group', ariaLabel: `Filter by ${r.key}` },
+    rowsEl.replaceChildren(...rows.map((r) => {
+      const group = h('div', { className: `faction-tabs ${r.key === main ? 'switch' : 'pills'}`, role: 'group', ariaLabel: `Filter by ${r.key}` },
         ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active), disabled: v !== null && !r.open.includes(v) })));
       group.dataset.key = r.key;
       return h('div', { className: 'filter-row' }, h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }), group);
@@ -223,7 +225,10 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     restoreRows = () => {
       for (const g of groups()) g.scrollLeft = scrolls.get(g.dataset.key) ?? 0;
       const row = focusAt && groups().find((g) => g.dataset.key === focusAt.key);
-      [...(row?.querySelectorAll('button') ?? [])].find((b) => b.textContent === focusAt!.label)?.focus({ preventScroll: true });
+      const buttons = [...(row?.querySelectorAll('button') ?? [])];
+      const same = buttons.find((b) => b.textContent === focusAt!.label);
+      // A value that came back greyed cannot hold focus; its row's All keeps the keyboard user in place.
+      (same && !same.disabled ? same : buttons[0])?.focus({ preventScroll: true });
     };
     return filterEl;
   };
@@ -237,6 +242,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
 
   /** Draws the room; `fade` is set only by the filter controls, so live updates do not replay the tiles' fade-in. */
   function render(fade = false) {
+    const shownNow = new Set<string>();
     afterRender = () => {};
     const s = room.state;
     if (!s) {
@@ -310,12 +316,18 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const rows = filterRows(s.preset, turn, listed, filter.tags);
       const refocus = document.activeElement === search;
       restoreRows = () => {};
-      if (rows.length || listed.length > SEARCH_FROM) body.push(filterBar(rows));
+      const main = s.preset.tagging.tag ?? Object.keys(s.preset.pools[turn.target]?.items.find((i) => i.tags && Object.keys(i.tags).length)?.tags ?? {})[0];
+      if (rows.length || listed.length > SEARCH_FROM) body.push(filterBar(rows, main));
       const sel = room.selection;
       const grid = (ids: string[], size: number, offSide: boolean) => {
-        const tiles = ids.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide));
+        const tiles = ids.map((id) => {
+          const tile = itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide);
+          if (fade && !onScreen.has(id)) tile.classList.add('fade-in');
+          shownNow.add(id);
+          return tile;
+        });
         if (turn.random && !offSide) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
-        return h('div', { className: `items${size <= FEW_OPTIONS ? ' few' : ''}${fade ? ' fade-in' : ''}` }, ...tiles);
+        return h('div', { className: size <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles);
       };
       let matched = 0;
       if (sections) {
@@ -352,6 +364,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     logSummary.textContent = `Log (${s.history.length})`;
     if (s.history.length) body.push(log);
     rest.replaceChildren(...body);
+    onScreen = shownNow;
     followTurn();
     afterRender();
   }
