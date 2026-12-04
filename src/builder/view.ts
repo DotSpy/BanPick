@@ -4,14 +4,18 @@ import * as E from './edit';
 import { btn, h } from '../dom';
 import { glyph, type GlyphName } from '../glyph';
 import { itemIcon } from '../icon';
-import { linksPanel } from '../links';
-import { presetHash, type Link } from '../route';
 import { stepWarnings } from './check';
 import { orderLane } from './order';
-import { encodePreset } from './share';
 import { poolSummary, stepSummary } from './summary';
 
-export type SaveResult = { ok: true; links: Link[]; presetId: string } | { ok: false; error: string };
+export type SaveResult = { ok: true; presetId: string } | { ok: false; error: string };
+
+/** `start` opens a room for the saved preset; `saved` reports each save; `changed` each edit. */
+export interface BuilderEvents {
+  changed?: (p: Preset) => void;
+  saved?: (p: Preset, id: string) => void;
+  start?: (presetId: string) => void;
+}
 
 /** Runs after the browser has moved focus, so a re-render does not steal it from the field the user tabbed to. */
 const later = (fn: () => void) => void setTimeout(fn, 0);
@@ -50,13 +54,12 @@ const PAGE = 50;
 
 /**
  * Mounts the builder into `root`. `onSave` receives only validated presets.
- * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Copy preset link gives the short link.
+ * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Start draft reuses it instead of saving again.
  */
-export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null, events?: { changed: (p: Preset) => void; saved: (p: Preset, id: string) => void }) {
+export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null, events?: BuilderEvents) {
   let preset = initial;
   let clean = JSON.stringify(initial);
-  let savedAt: number | null = null;
-  let savedLinks: Link[] | null = null;
+  let starting = false;
   let jsonDraft: string | null = null;
   let jsonError: string | null = null;
   let jsonOpen = false;
@@ -72,20 +75,16 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   let quickOpen = false;
   const content = h('div');
   const status = h('p', { className: 'status', role: 'status' });
-  const linksSlot = h('div');
   const bar = h('div', { className: 'builder-bar' });
-  root.replaceChildren(content, status, linksSlot, bar);
+  root.replaceChildren(content, status, bar);
 
   const say = (text: string) => (status.textContent = text);
   const update = (next: Preset) => {
     preset = next;
-    events?.changed(next);
+    events?.changed?.(next);
     jsonDraft = jsonError = null;
     rawEditing = false;
-    if (JSON.stringify(preset) !== clean) {
-      linksSlot.replaceChildren();
-      say('');
-    }
+    if (JSON.stringify(preset) !== clean) say('');
     render();
   };
   /** Step operations shift indexes, so the open step is closed. */
@@ -326,32 +325,28 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     }
   };
 
-  const save = async (valid: Preset) => {
-    say('Saving…');
-    linksSlot.replaceChildren();
-    // Compare later edits with the editor state, not `valid`: validation fills defaults and reorders keys
-    const snapshot = preset;
-    const saving = JSON.stringify(snapshot);
-    const r = await onSave!(valid);
-    if (r.ok) {
-      clean = saving;
-      savedAt = Date.now();
-      savedLinks = r.links;
-      savedId = r.presetId;
-      events?.saved(snapshot, r.presetId);
-      say('Saved. Share these links:');
-      linksSlot.replaceChildren(linksPanel(r.links));
-    } else {
-      say(`Could not save: ${r.error}`);
-    }
+  /** Saves the preset unless it is the saved one, then hands its id to `events.start`. */
+  const start = async (valid: Preset) => {
+    if (starting) return;
+    starting = true;
     render();
-  };
-
-  const copyPresetLink = async () => {
-    const base = location.origin + location.pathname;
-    if (savedId && JSON.stringify(preset) === clean) return copyText(base + presetHash(savedId), 'Preset link copied.');
-    const done = onSave ? 'Preset link copied. It holds the whole preset; save first for a short link.' : 'Preset link copied.';
-    return copyText(`${base}#${await encodePreset(preset)}`, done);
+    try {
+      if (!savedId || JSON.stringify(preset) !== clean) {
+        say('Saving…');
+        // Compare later edits with the editor state, not `valid`: validation fills defaults and reorders keys
+        const snapshot = preset;
+        const r = await onSave!(valid);
+        if (!r.ok) return void say(`Could not save: ${r.error}`);
+        clean = JSON.stringify(snapshot);
+        savedId = r.presetId;
+        events?.saved?.(snapshot, r.presetId);
+        say('');
+      }
+      events?.start?.(savedId);
+    } finally {
+      starting = false;
+      render();
+    }
   };
 
   const tagBlock = () => {
@@ -388,17 +383,12 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
       h('textarea', { className: 'json', ariaLabel: 'Preset JSON', ariaInvalid: String(!!jsonError), readOnly: !rawEditing, value: jsonDraft ?? JSON.stringify(preset, null, 2), onchange: (e: Event) => { const v = (e.target as HTMLTextAreaElement).value; later(() => importJson(v)); } }),
       h('p', { className: 'json-error', role: 'alert', textContent: jsonError ?? '' }));
 
-  const footer = (valid: Preset | null, problems: number, dirty: boolean) => {
-    const minutes = savedAt === null ? 0 : Math.floor((Date.now() - savedAt) / 60000);
-    const reason = !preset.name.trim() ? 'Enter a preset name to save' : problems ? `Fix ${problems} error${problems === 1 ? '' : 's'} to save` : '';
-    const note = reason || (dirty ? 'Unsaved changes' : savedAt !== null ? `Saved ${minutes < 1 ? 'just now' : `${minutes} min ago`}` : '');
+  const footer = (valid: Preset | null, problems: number) => {
+    const reason = !onSave ? 'Rooms need Firebase' : !preset.name.trim() ? 'Enter a preset name to start' : problems ? `Fix ${problems} error${problems === 1 ? '' : 's'} to start` : '';
     bar.replaceChildren(
-      h('span', { className: 'bar-note', textContent: note }),
+      h('span', { className: 'bar-note', textContent: onSave ? reason : '' }),
       h('span', { className: 'bar-actions' },
-        btn('Reset', () => update(JSON.parse(clean)), { className: 'ghost', disabled: !dirty, title: 'Go back to the last saved or loaded version' }),
-        btn('Copy preset link', () => void copyPresetLink(), { className: 'ghost' }),
-        onSave ? btn('Save', () => valid && void save(valid), { disabled: !valid || !preset.name.trim(), title: reason }) : '',
-        savedLinks && !dirty ? btn('Create room', () => void window.open(savedLinks![0].url, '_blank', 'noopener')) : ''),
+        btn('Start draft', () => valid && void start(valid), { className: 'primary-action', disabled: !valid || !!reason || starting, title: reason })),
     );
   };
 
@@ -430,7 +420,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     );
     if (settle !== null) stepRowAt(settle)?.classList.add('settle');
     settle = null;
-    footer(result.ok ? result.preset : null, errors.length, JSON.stringify(preset) !== clean);
+    footer(result.ok ? result.preset : null, errors.length);
     if (focused >= 0) (root.querySelectorAll(FOCUSABLE)[focused] as HTMLElement | undefined)?.focus();
   }
 
@@ -439,7 +429,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     get: () => preset,
     set: (next: Preset) => {
       clean = JSON.stringify(next);
-      savedAt = savedLinks = savedId = null;
+      savedId = null;
       openPool = editItem = openStep = null;
       update(next);
     },

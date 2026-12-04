@@ -14,7 +14,7 @@ import { loadPreset, savePreset } from './persist/presets';
 import { Room } from './room/room';
 import { firestoreDraftStore } from './room/firestore';
 import { mountRoom } from './room/view';
-import { parseRoute, roomLink } from './route';
+import { parseRoute } from './route';
 import { builtinPresets, presetGroups } from './builtins';
 import type { Preset } from './model';
 
@@ -65,7 +65,7 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
     ? async (p: Preset): Promise<SaveResult> => {
         const session = { uid: await currentUid(), now: Date.now, newId: shortId };
         const r = await savePreset(firestorePresetStore(firestore, currentUid), session, p);
-        return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)], presetId: r.value } : { ok: false, error: r.error };
+        return r.ok ? { ok: true, presetId: r.value } : { ok: false, error: r.error };
       }
     : undefined;
   const builder = mountBuilder(builderEl, initial, onSave, savedId, {

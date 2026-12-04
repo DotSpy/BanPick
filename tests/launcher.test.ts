@@ -1,41 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { linksPanel } from '../src/links';
 import { mountLauncher } from '../src/launcher';
 import { makePreset, step } from './fixtures';
 
 const click = (root: HTMLElement, label: string) => [...root.querySelectorAll('button')].find((b) => b.textContent === label)!.click();
-
-describe('links panel', () => {
-  it('shows each link in a read-only labelled input', () => {
-    const el = linksPanel([{ label: 'Captain A', url: 'http://x/a' }]);
-
-    const input = el.querySelector('input')!;
-
-    expect([input.value, input.readOnly, input.getAttribute('aria-label')]).toEqual(['http://x/a', true, 'Captain A link']);
-  });
-
-  it('copies a link to the clipboard and says so', async () => {
-    const copied: string[] = [];
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => void copied.push(s) }, configurable: true });
-    const el = linksPanel([{ label: 'Captain A', url: 'http://x/a' }]);
-
-    click(el, 'Copy');
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect([copied, el.querySelector('[role=status]')!.textContent]).toEqual([['http://x/a'], 'Copied']);
-  });
-
-  it('asks the user to copy by hand when the clipboard is unavailable', async () => {
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => Promise.reject(new Error('denied')) }, configurable: true });
-    const el = linksPanel([{ label: 'Captain A', url: 'http://x/a' }]);
-
-    click(el, 'Copy');
-    await new Promise((r) => setTimeout(r, 0));
-
-    expect(el.querySelector('[role=status]')!.textContent).toBe('Press Ctrl+C to copy');
-  });
-});
 
 const pickCard = (root: HTMLElement, id: string) => {
   const input = root.querySelector(`input[type=radio][value=${id}]`) as HTMLInputElement;
