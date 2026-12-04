@@ -62,7 +62,7 @@ test('Edit copy opens the builder with that preset', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: 'Preset name' })).toHaveValue('Captains Mode');
 });
 
-test('recently used lists the drafts opened, reopens them and starts rematches', async ({ page }) => {
+test('recently used lists the presets of the drafts opened, reopens their rooms and starts new ones', async ({ page }) => {
   const radios = page.getByRole('radio');
   const rooms: string[] = [];
   const titles: string[] = [];
@@ -80,17 +80,17 @@ test('recently used lists the drafts opened, reopens them and starts rematches',
   const rows = page.locator('.recent .recent-row');
   await expect(page.getByRole('heading', { name: 'Recently used' })).toBeVisible();
   await expect(rows.locator('.recent-open')).toHaveText([titles[1], titles[0]]);
-  await expect(rows.locator('.recent-meta')).toHaveText([/^Today \d\d:\d\d · watching$/, /watching$/]);
+  await expect(rows.locator('.recent-meta')).toHaveText([/^Today \d\d:\d\d$/, /^Today \d\d:\d\d$/]);
   await expect(card(page, new RegExp(titles[1]))).toBeChecked();
 
   await rows.nth(1).locator('.recent-open').click();
   await expect(page).toHaveURL(new RegExp(`${rooms[0]}$`));
   await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
 
-  // Reopening moved that room to the top, so its Rematch comes first
+  // Reopening moved that preset to the top, so its Start comes first
   await page.goto('/');
   await expect(rows.locator('.recent-open')).toHaveText([titles[0], titles[1]]);
-  await rows.nth(0).getByRole('button', { name: 'Rematch' }).click();
+  await rows.nth(0).getByRole('button', { name: `Start a new draft with ${titles[0]}` }).click();
   await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
   const [, roomId, ref] = new URL(page.url()).hash.split('/');
   const [, firstId, firstRef] = rooms[0].split('/');

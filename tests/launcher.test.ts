@@ -155,33 +155,57 @@ describe('launcher, recently used', () => {
     expect((mount().querySelector('.recent') as HTMLElement).hidden).toBe(true);
   });
 
-  it('lists the drafts opened before, newest first, with when and which side', () => {
+  const meta = (root: HTMLElement) => rows(root).filter((r) => !r.closest('[hidden]')).map((r) => [r.querySelector('.recent-open')!.textContent, r.querySelector('.recent-meta')!.textContent]);
+
+  it('shows one row per preset, newest use first, with how many drafts, your side and when', () => {
     const root = mount(drafts(
       { roomId: 'r1', presetRef: 'builtin-two', name: 'Second', side: 'A', at: at(2026, 11, 4, 14, 2) },
       { roomId: 'r2', presetRef: 'p9', name: 'Mine - 5v5', side: null, at: at(2026, 11, 3, 9, 0) },
-      { roomId: 'r3', presetRef: 'builtin-one', name: 'Test', side: 'B', at: at(2026, 10, 28, 12, 0) },
+      { roomId: 'r3', presetRef: 'builtin-two', name: 'Second', side: 'B', at: at(2026, 10, 28, 12, 0) },
+      { roomId: 'r4', presetRef: 'builtin-one', name: 'Test', side: 'B', at: at(2026, 10, 28, 12, 0) },
     ));
 
-    expect(rows(root).map((r) => [r.querySelector('.recent-open')!.textContent, r.querySelector('.recent-meta')!.textContent])).toEqual([
-      ['Second', 'Today 14:02 \u00b7 you: Team A'],
-      ['Mine', 'Yesterday \u00b7 watching'],
-      ['Test', 'Nov 28 \u00b7 you: Team B'],
+    expect(meta(root)).toEqual([
+      ['Second', '2 drafts · Team A · last today 14:02'],
+      ['Mine', 'Yesterday'],
+      ['Test', 'Team B · Nov 28'],
     ]);
   });
 
-  it('links each row back to its room', () => {
-    const root = mount(drafts({ roomId: 'r1', presetRef: 'builtin-two', name: 'Second', side: null, at: NOW }));
+  it('opens the latest room of a preset from its name', () => {
+    const root = mount(drafts(
+      { roomId: 'new', presetRef: 'builtin-two', name: 'Second', side: null, at: NOW },
+      { roomId: 'old', presetRef: 'builtin-two', name: 'Second', side: null, at: NOW - 1000 },
+    ));
 
-    expect((root.querySelector('.recent-open') as HTMLAnchorElement).getAttribute('href')).toBe('http://h/#room/r1/builtin-two');
+    expect((root.querySelector('.recent-open') as HTMLAnchorElement).getAttribute('href')).toBe('http://h/#room/new/builtin-two');
   });
 
-  it('starts a new room with the same preset from Rematch', () => {
+  it('starts a new room with that preset from Start', () => {
     const opened: string[] = [];
-    const root = mount(drafts({ roomId: 'r1', presetRef: 'p9', name: 'Mine', side: null, at: NOW }), opened);
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'p9', name: 'Mine - 5v5', side: null, at: NOW }), opened);
+    const start = root.querySelector('.recent-start') as HTMLButtonElement;
 
-    click(root, 'Rematch');
+    start.click();
 
-    expect(opened).toEqual(['http://h/#room/fresh/p9']);
+    expect([start.textContent, start.getAttribute('aria-label'), opened]).toEqual(['Start', 'Start a new draft with Mine - 5v5', ['http://h/#room/fresh/p9']]);
+  });
+
+  it('shows three presets until Show all is pressed', () => {
+    const root = mount(drafts(...['a', 'b', 'c', 'd', 'e'].map((p, i) => ({ roomId: `r${i}`, presetRef: p, name: p.toUpperCase(), side: null, at: NOW - i }))));
+    const before = meta(root).map(([n]) => n);
+
+    click(root, 'Show all (5)');
+    const all = meta(root).map(([n]) => n);
+    click(root, 'Show less');
+
+    expect([before, all, meta(root).length]).toEqual([['A', 'B', 'C'], ['A', 'B', 'C', 'D', 'E'], 3]);
+  });
+
+  it('has no Show all button for three presets or fewer', () => {
+    const root = mount(drafts({ roomId: 'r1', presetRef: 'p9', name: 'Mine', side: null, at: NOW }));
+
+    expect(root.querySelector('.recent-more')).toBeNull();
   });
 
   it('selects the preset of the newest draft by default', () => {

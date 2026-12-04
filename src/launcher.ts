@@ -84,12 +84,29 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     if (days === 0) return `Today ${new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
     return days === 1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
-  const draftRow = (r: RecentDraft) => h('div', { className: 'recent-row' },
-    h('a', { className: 'recent-open', href: roomLink(d.base, r.roomId, r.presetRef).url, title: r.name, textContent: splitName(r.name).title }),
-    h('span', { className: 'recent-meta', textContent: `${when(r.at)} \u00b7 ${r.side ? `you: Team ${r.side}` : 'watching'}` }),
-    btn('Rematch', () => open(roomLink(d.base, d.newId(), r.presetRef).url), { className: 'ghost recent-rematch' }));
-  recent.hidden = drafts.length === 0;
-  recent.replaceChildren(h('h3', { textContent: 'Recently used' }), ...drafts.map(draftRow));
+  // One row per preset: the latest room it was used in, and how many rooms used it
+  const byPreset = new Map<string, RecentDraft[]>();
+  for (const r of drafts) byPreset.set(r.presetRef, [...(byPreset.get(r.presetRef) ?? []), r]);
+  const used = [...byPreset.values()];
+  const presetRow = ([latest, ...older]: RecentDraft[]) => {
+    const { title } = splitName(latest.name);
+    const date = when(latest.at);
+    const meta = [older.length && `${older.length + 1} drafts`, latest.side && `Team ${latest.side}`, older.length ? `last ${date.toLowerCase()}` : date].filter(Boolean).join(' · ');
+    return h('li', { className: 'recent-row' },
+      h('a', { className: 'recent-open', href: roomLink(d.base, latest.roomId, latest.presetRef).url, title: `Open the latest room of ${latest.name}`, textContent: title }),
+      h('span', { className: 'recent-meta', textContent: meta }),
+      h('button', { type: 'button', className: 'ghost recent-start', ariaLabel: `Start a new draft with ${latest.name}`, textContent: 'Start', onclick: () => open(roomLink(d.base, d.newId(), latest.presetRef).url) }));
+  };
+  const SHOWN = 3;
+  const rest = h('ul', { className: 'recent-list', hidden: true }, ...used.slice(SHOWN).map(presetRow));
+  const more = used.length > SHOWN
+    ? btn(`Show all (${used.length})`, () => {
+      rest.hidden = !rest.hidden;
+      more!.textContent = rest.hidden ? `Show all (${used.length})` : 'Show less';
+    }, { className: 'ghost recent-more' })
+    : null;
+  recent.hidden = used.length === 0;
+  recent.replaceChildren(h('h3', { textContent: 'Recently used' }), h('ul', { className: 'recent-list' }, ...used.slice(0, SHOWN).map(presetRow)), rest, ...(more ? [more] : []));
 
   const cardBody = (e: PresetEntry) => {
     const { title, meta } = splitName(e.preset.name);
