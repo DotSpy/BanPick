@@ -136,7 +136,8 @@ describe('Room over Firestore', () => {
 
     await c.joinCaptain('Cy');
     await a.pickSide('A');
-    await waitFor(() => b.role === 'B');
+    // Each room learns its seat from its own snapshot, so wait for both.
+    await waitFor(() => a.role === 'A' && b.role === 'B');
 
     expect([a.role, c.isCaptain, c.notice]).toEqual(['A', false, expect.stringMatching(/Two captains/)]);
     [a, b, c].forEach((r) => r.dispose());
@@ -152,7 +153,7 @@ describe('Room over Firestore', () => {
     const [winner, loser] = b.state!.flip!.reveal!.bit === b.state!.flip!.accept ? [a, b] : [b, a];
     await waitFor(() => !!winner.state?.flip?.reveal);
     await winner.chooseSide('B');
-    await waitFor(() => loser.role === 'A');
+    await waitFor(() => winner.role === 'B' && loser.role === 'A');
 
     expect([winner.role, winner.notice, loser.notice]).toEqual(['B', null, null]);
     [a, b].forEach((r) => r.dispose());
