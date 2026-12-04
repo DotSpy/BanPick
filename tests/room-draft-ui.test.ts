@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Room } from '../src/room/room';
 import { mountRoom } from '../src/room/view';
 import { memoryDraftStore } from './memory-store';
-import { items, makePreset, sideTagging, step, seatRooms } from './fixtures';
+import { items, makePreset, nationDivisions, sideTagging, step, seatRooms } from './fixtures';
 import type { Preset } from '../src/model';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -94,15 +94,9 @@ describe('turn timer', () => {
 
 const buttons = (el: Element) => [...el.querySelectorAll('button')].map((b) => b.textContent);
 const press = (root: HTMLElement, name: string) => [...root.querySelectorAll('.filter-row button')].find((b) => b.textContent === name)!.dispatchEvent(new MouseEvent('click'));
-/** Divisions with a side and a nation each, as in the WARNO data. */
 const nations = (steps: Parameters<typeof makePreset>[0]) => {
   const preset = makePreset(steps, { tagging: sideTagging() });
-  preset.pools.divisions.items = [
-    { id: 'cav', name: 'cav', tags: { side: 'nato', nation: 'US' } },
-    { id: 'ranger', name: 'ranger', tags: { side: 'nato', nation: 'UK' } },
-    { id: 'gd', name: 'gd', tags: { side: 'pact', nation: 'USSR' } },
-    { id: 'tank', name: 'tank', tags: { side: 'pact', nation: 'DDR' } },
-  ];
+  preset.pools.divisions.items = nationDivisions();
   return preset;
 };
 

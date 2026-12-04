@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { filterIds, filterRows } from '../src/room/filter';
 import { turnsOf } from '../src/turns';
 import type { Preset } from '../src/model';
-import { makePreset, sideTagging, step } from './fixtures';
+import { makePreset, nationDivisions, sideTagging, step } from './fixtures';
 
 const setup = () => {
   const preset = makePreset([step('A', 'pick', 'divisions')], { tagging: sideTagging() });
@@ -33,13 +33,7 @@ describe('option filter', () => {
 /** WARNO-like divisions: every one has a side, all but `free` a nation. */
 const tagged = (tagging: Preset['tagging'] = sideTagging()) => {
   const preset = makePreset([step('A', 'pick', 'divisions')], { tagging });
-  preset.pools.divisions.items = [
-    { id: 'cav', name: 'cav', tags: { side: 'nato', nation: 'US' } },
-    { id: 'ranger', name: 'ranger', tags: { side: 'nato', nation: 'UK' } },
-    { id: 'gd', name: 'gd', tags: { side: 'pact', nation: 'USSR' } },
-    { id: 'tank', name: 'tank', tags: { side: 'pact', nation: 'DDR' } },
-    { id: 'free', name: 'free', tags: { side: 'nato' } },
-  ];
+  preset.pools.divisions.items = [...nationDivisions(), { id: 'free', name: 'free', tags: { side: 'nato' } }];
   return { preset, turn: turnsOf(preset)[0], all: ['cav', 'ranger', 'gd', 'tank', 'free'] };
 };
 const rows = (r: ReturnType<typeof filterRows>) => r.map((x) => [x.key, x.values, x.active]);

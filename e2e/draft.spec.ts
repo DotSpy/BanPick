@@ -259,9 +259,9 @@ test('the order strip is one row on a 390px phone and follows the turn', async (
   await alice.locator('ol.timeline').hover();
   await alice.mouse.wheel(-3000, 0);
   await expect.poll(async () => (await strip()).left).toBe(0);
-  await alice.evaluate(() => (document.querySelector<HTMLElement>('ol.timeline')!.dataset.old = ''));
+  await alice.evaluate(() => document.querySelectorAll<HTMLElement>('ol.timeline > li').forEach((li) => (li.dataset.old = '')));
   await tile(bob, 'Dd 1').click();
-  await expect(alice.locator('ol.timeline:not([data-old])')).toHaveCount(1);
+  await expect(alice.locator('ol.timeline > li[data-old]')).toHaveCount(0);
   expect((await strip()).left).toBe(0);
   await bob.getByRole('button', { name: 'Confirm Dd 1' }).click();
   await expect.poll(async () => (await strip()).inView).toBe(true);

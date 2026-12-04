@@ -128,8 +128,7 @@ export function sideSections(ctx: Ctx, turn: Turn, history: Entry[]): SideSectio
     value === own
       ? { tag: value, ids: shownList(ctx, turn, history), current: true }
       : { tag: value, ids: preset.pools[turn.target].items.filter((i) => i.tags?.[tag] === value).map((i) => i.id), current: false });
-  const lead = sections.find((x) => x.current)!;
-  return [lead, ...sections.filter((x) => x !== lead)];
+  return sections.sort((a, b) => Number(b.current) - Number(a.current));
 }
 
 export function availableList(ctx: Ctx, turn: Turn): string[] {

@@ -175,7 +175,10 @@ function nameForm(room: RoomPort) {
 
 /** Renders the draft room and keeps it live. Returns a dispose function. */
 export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number = Date.now, link: string = location.href): () => void {
-  const content = h('div');
+  // The order strip stays the same element across updates, so on phones its sideways scroll survives them; only its chips are replaced.
+  const order = h('ol', { className: 'timeline', ariaLabel: 'Pick and ban order', hidden: true });
+  const rest = h('div');
+  const content = h('div', {}, order, rest);
   const nameBox = nameForm(room);
   const share = shareRow(link);
   const head = h('div', { className: 'room-head' });
@@ -191,9 +194,9 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let filter: OptionFilter = { query: '', tags: {} };
   let lastStep = -1;
   let afterRender = () => {};
-  // The order strip is rebuilt on every update; on phones it scrolls sideways, so its position is carried over and it only moves by itself when the active chip changes.
-  const strip = { left: 0, active: -1, goal: null as number | null };
-  // The search box, tab row and log are created once so typing, focus and the log's open state survive live updates.
+  let activeChip = -1;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
   const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
@@ -206,7 +209,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     rowsEl.replaceChildren(...rows.map((r) => h('div', { className: 'filter-row' },
       h('span', { className: 'filter-key', textContent: r.key.charAt(0).toUpperCase() + r.key.slice(1) }),
       h('div', { className: 'faction-tabs', role: 'group', ariaLabel: `Filter by ${r.key}` },
-        ...[null, ...r.values].map((v) => h('button', { type: 'button', className: 'tab', textContent: v ?? 'All', ariaPressed: String(v === r.active), onclick: () => pick(r.key, v) }))))));
+        ...[null, ...r.values].map((v) => btn(v ?? 'All', () => pick(r.key, v), { className: 'tab', ariaPressed: String(v === r.active) }))))));
     return filterEl;
   };
   const logList = h('ol', { className: 'history' });
@@ -225,7 +228,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       share.hidden = true;
       head.replaceChildren();
       seats.replaceChildren();
-      content.replaceChildren(h('p', { textContent: room.integrity ?? 'Connecting…' }));
+      order.hidden = true;
+      rest.replaceChildren(h('p', { textContent: room.integrity ?? 'Connecting…' }));
       return;
     }
     const viewer = room.role === 'spec' ? null : room.role;
@@ -259,8 +263,9 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     seats.replaceChildren(...(!inLobby ? [] : seated ? TEAMS.map((t) => seatCard(s, t, room)) : captainsOf(s).map((uid) => captainCard(s, uid, room))));
     flip.sync();
 
-    const order = timeline(s.preset, s, viewer);
-    const body: Node[] = [order];
+    order.hidden = false;
+    order.replaceChildren(...timeline(s.preset, s, viewer).childNodes);
+    const body: Node[] = [];
     if (room.integrity) body.push(h('p', { className: 'integrity', textContent: room.integrity }));
     if (room.notice) body.push(h('p', { className: 'notice', textContent: room.notice }));
 
@@ -326,35 +331,28 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     }));
     logSummary.textContent = `Log (${s.history.length})`;
     if (s.history.length) body.push(log);
-    content.replaceChildren(...body);
-    followTurn(order);
+    rest.replaceChildren(...body);
+    followTurn();
     afterRender();
   }
 
-  function followTurn(ol: HTMLElement) {
-    const fade = () => {
-      const start = ol.scrollLeft > 1;
-      const end = ol.scrollLeft + ol.clientWidth < ol.scrollWidth - 1;
-      if (start || end) ol.dataset.fade = start && end ? 'both' : start ? 'start' : 'end';
-      else delete ol.dataset.fade;
-    };
-    ol.scrollLeft = strip.left;
-    const chips = [...ol.children] as HTMLElement[];
+  const fade = () => {
+    const start = order.scrollLeft > 1;
+    const end = order.scrollLeft + order.clientWidth < order.scrollWidth - 1;
+    if (start || end) order.dataset.fade = start && end ? 'both' : start ? 'start' : 'end';
+    else delete order.dataset.fade;
+  };
+  order.addEventListener('scroll', fade, { passive: true });
+
+  /** Centres the active chip when it changes; a swipe in between is left alone. */
+  function followTurn() {
+    const chips = [...order.children] as HTMLElement[];
     const active = chips.findIndex((c) => c.hasAttribute('aria-current'));
-    const smooth = strip.active !== -1 && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (active !== -1 && active !== strip.active) {
-      const chip = chips[active];
-      strip.goal = Math.min(Math.max(0, chip.offsetLeft - ol.offsetLeft - (ol.clientWidth - chip.offsetWidth) / 2), ol.scrollWidth - ol.clientWidth);
-      strip.active = active;
-    }
-    if (strip.goal !== null) ol.scrollTo?.({ left: strip.goal, behavior: smooth ? 'smooth' : 'auto' });
-    ol.addEventListener('scroll', () => {
-      strip.left = ol.scrollLeft;
-      if (strip.goal !== null && Math.abs(ol.scrollLeft - strip.goal) < 2) strip.goal = null;
-      fade();
-    });
-    // A swipe or wheel ends the automatic slide, so the next update does not pull the strip back.
-    for (const type of ['pointerdown', 'wheel', 'touchstart']) ol.addEventListener(type, () => (strip.goal = null), { passive: true });
+    if (active === -1 || active === activeChip) return;
+    const chip = chips[active];
+    const smooth = activeChip !== -1 && !reducedMotion?.matches;
+    activeChip = active;
+    order.scrollTo?.({ left: chip.offsetLeft - order.offsetLeft - (order.clientWidth - chip.offsetWidth) / 2, behavior: smooth ? 'smooth' : 'auto' });
     fade();
   }
 
