@@ -657,12 +657,14 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 #app .faction-tabs button.tab { margin: 0; border: 1px solid var(--line); border-radius: 999px; padding-inline: var(--s-3); color: var(--muted); text-transform: uppercase; font-size: 0.8125rem; }
 #app .faction-tabs button.tab:hover:not(:disabled) { border-color: var(--line); color: var(--text); }
 #app .faction-tabs button.tab:disabled { opacity: 0.45; border-style: dashed; }
-.faction-tabs.switch { flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; overflow-x: auto; }
+.faction-tabs.switch { flex-wrap: nowrap; gap: 0; width: max-content; max-width: 100%; }
 #app .faction-tabs.switch button.tab { border: 0; padding-inline: var(--s-4); }
 #app .faction-tabs.switch button.tab + button.tab { box-shadow: inset 1px 0 0 var(--line); }
 #app .faction-tabs.switch button.tab[aria-pressed='true'] + button.tab { box-shadow: none; }
 #app .faction-tabs.switch button.tab[aria-pressed='true'] { background: var(--primary); color: var(--on-primary); box-shadow: none; }
-.items button.fade-in { animation: fade-in 150ms ease-out; }
+/* Only a start frame: each tile ends at its own opacity, so greyed tiles do not flash bright */
+@keyframes tile-in { from { opacity: 0; } }
+.items button.fade-in { animation: tile-in 150ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .items button.fade-in { animation: none; } }
 #app .faction-tabs.pills button.tab { padding-inline: var(--s-2); font-size: var(--fs-sm); }
 #app .faction-tabs.pills button.tab[aria-pressed='true'] { background: var(--info-bg); border-color: var(--primary); color: var(--text); }

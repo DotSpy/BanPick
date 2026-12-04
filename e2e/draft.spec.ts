@@ -317,3 +317,12 @@ test('nation buttons stay in place when a side is pressed', async ({ page, playe
 
   expect([onNato, await places()]).toEqual([before, before]);
 });
+
+test('the side switch does not clip the keyboard focus ring on desktop', async ({ page, player }) => {
+  const { alice } = await draftRoom(page, player, 'nations');
+  const side = alice.getByRole('group', { name: 'Filter by side' });
+
+  await side.getByRole('button', { name: 'nato', exact: true }).focus();
+
+  expect(await side.evaluate((g) => [g.className, getComputedStyle(g).overflowX, getComputedStyle(g).overflowY])).toEqual(['faction-tabs switch', 'visible', 'visible']);
+});
