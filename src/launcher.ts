@@ -103,34 +103,36 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     d.onEditCopy(p);
     showBuilder();
   };
+  const open = d.open ?? ((u: string) => location.assign(u));
+  const setBusy = (busy: boolean) => {
+    creating = busy;
+    const start = preview.querySelector<HTMLButtonElement>('.primary-action');
+    if (start) start.disabled = busy;
+  };
+  // The shared copy is saved once per distinct content; later starts reuse its ref.
+  const linkedRef = async (preset: Preset): Promise<string> => {
+    const key = JSON.stringify(preset);
+    const known = linkedRefs.get(key);
+    if (known) return known;
+    if (!d.saveLinked) throw new Error('Firebase is not configured');
+    const ref = await d.saveLinked(preset);
+    linkedRefs.set(key, ref);
+    return ref;
+  };
   const createRoom = async () => {
     if (creating) return;
     const entry = selected;
-    creating = true;
-    const start = preview.querySelector<HTMLButtonElement>('.primary-action');
-    if (start) start.disabled = true;
+    setBusy(true);
     status.textContent = 'Creating room…';
     try {
-      let ref = `builtin-${entry.id}`;
-      if (entry === linkedEntry && linked) {
-        const snapshot = entry.preset;
-        const key = JSON.stringify(snapshot);
-        const saved = linkedRefs.get(key);
-        if (saved) ref = saved;
-        else if (d.saveLinked) {
-          ref = await d.saveLinked(snapshot);
-          linkedRefs.set(key, ref);
-        } else throw new Error('Firebase is not configured');
-      } else used(entry.id);
-      const { url } = roomLink(d.base, d.newId(), ref);
-      (d.open ?? ((u: string) => location.assign(u)))(url);
+      const ref = entry === linkedEntry ? await linkedRef(entry.preset) : `builtin-${entry.id}`;
+      if (entry !== linkedEntry) used(entry.id);
+      open(roomLink(d.base, d.newId(), ref).url);
       status.textContent = '';
     } catch (error) {
       status.textContent = `Could not start draft: ${error instanceof Error ? error.message : String(error)}`;
     } finally {
-      creating = false;
-      const start = preview.querySelector<HTMLButtonElement>('.primary-action');
-      if (start) start.disabled = false;
+      setBusy(false);
     }
   };
   const editCopy = () => {
