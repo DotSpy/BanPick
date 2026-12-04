@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './support/test';
 
-const TABS = ['Built-in presets', 'Preset builder', 'Build with AI'];
+const TABS = ['Quick Start', 'Preset builder', 'Build with AI'];
 
 const preview = (page: Page) => page.locator('.preset-preview');
 const card = (page: Page, name: string | RegExp) => page.getByRole('radio', { name });
@@ -32,10 +32,24 @@ test('selecting a preset card updates the preview', async ({ page }) => {
   await expect(totals).toContainText('Team A:');
 });
 
+test('on a phone the preview follows the list and is visible after selection', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await card(page, /Captains Mode/).check();
+  await expect(preview(page).getByRole('heading', { level: 3 })).toHaveText('Captains Mode');
+  await expect(preview(page).getByRole('heading', { level: 3 })).toBeInViewport();
+  const order = await page.evaluate(() => {
+    const list = document.querySelector('.launcher-list')!.getBoundingClientRect();
+    const preview = document.querySelector('.preset-preview')!.getBoundingClientRect();
+    return preview.top >= list.bottom;
+  });
+  expect(order).toBe(true);
+});
+
 test('Create room from a built-in lands in the lobby', async ({ page }) => {
   await page.goto('/');
   await card(page, /Captains Mode/).check();
-  await page.getByRole('button', { name: 'Create room' }).click();
+  await page.getByRole('button', { name: 'Start draft' }).click();
   await expect(page).toHaveURL(/#room\/[^/]+\/builtin-captains-mode$/);
   await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
 });
@@ -56,7 +70,7 @@ test('recently used keeps the last three and survives reload', async ({ page }) 
     await page.goto('/');
     await radios.nth(i).check();
     titles.push((await preview(page).getByRole('heading', { level: 3 }).innerText()).trim());
-    await page.getByRole('button', { name: 'Create room' }).click();
+    await page.getByRole('button', { name: 'Start draft' }).click();
     await expect(page).toHaveURL(/#room\//);
     await expect(page.getByRole('button', { name: 'Join as captain' }).first()).toBeVisible();
   }

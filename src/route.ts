@@ -6,7 +6,7 @@ export type Route =
   | { kind: 'invalid'; reason: string };
 
 /**
- * Hash routes: `#room/<roomId>/<presetRef>` opens a room (one link for everyone), `#preset/<id>` opens a saved preset in the builder,
+ * Hash routes: `#room/<roomId>/<presetRef>` opens a room (one link for everyone), `#preset/<id>` opens a saved preset in Quick Start,
  * anything else is a builder code holding the whole preset.
  */
 export function parseRoute(hash: string): Route {
