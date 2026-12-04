@@ -737,3 +737,18 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 @media (prefers-reduced-motion: reduce) {
   .coin.spin.land-front, .coin.spin.land-back { animation: coin-fade 0.3s ease-out; }
 }
+
+/* Builder on phones: step and pool rows wrap, tabs and the save bar stay on screen */
+@media (max-width: 40rem) {
+  .step-head { flex-wrap: wrap; }
+  #app button.step-summary { flex: 1 1 calc(100% - 2rem); white-space: normal; }
+  .step-summary + button { margin-left: auto; }
+  .pool-head { flex-wrap: wrap; }
+  .pool-head .pool-toggle { flex: 1 1 100%; }
+  .pool-head .pool-actions.menu { margin-left: auto; }
+  .tablist { gap: var(--s-2); }
+  #app .tablist button.tab { font-size: var(--fs-sm); }
+  .builder-bar { padding: var(--s-2) var(--s-3); gap: var(--s-2); }
+  .bar-actions { flex-wrap: nowrap; }
+  .bar-actions > button:last-child { margin-left: auto; }
+}

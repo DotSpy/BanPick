@@ -391,3 +391,25 @@ test('another browser can edit a saved preset only as a copy', async ({ page, pl
   await again.goto(url);
   await expect(nameBox(again)).toHaveValue('Owner preset');
 });
+
+test('the builder fits a 390px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWith(page, heroes(6));
+  const m = await page.evaluate(() => {
+    const tabs = document.querySelector('.tablist')!;
+    return {
+      pageWidth: document.documentElement.scrollWidth,
+      summary: document.querySelector('.step-summary')!.getBoundingClientRect().width,
+      tabsScroll: tabs.scrollWidth - tabs.clientWidth,
+      bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
+    };
+  });
+  expect(m.pageWidth).toBeLessThanOrEqual(390);
+  expect(m.summary).toBeGreaterThan(250);
+  expect(m.tabsScroll).toBeLessThanOrEqual(1);
+  expect(m.bar).toBeLessThan(110);
+
+  await page.locator('summary[aria-label="heroes pool actions"]').click();
+  const menu = (await page.locator('.menu-list').boundingBox())!;
+  expect([menu.x >= 0, menu.x + menu.width <= 390]).toEqual([true, true]);
+});
