@@ -359,9 +359,9 @@ describe('step row labels', () => {
 });
 
 describe('builder layout and tools', () => {
-  const mountWith = (p: Preset = newPreset(), onSave?: Parameters<typeof mountBuilder>[2], templates: Parameters<typeof mountBuilder>[3] = []) => {
+  const mountWith = (p: Preset = newPreset(), onSave?: Parameters<typeof mountBuilder>[2]) => {
     const root = document.createElement('div');
-    const b = mountBuilder(root, p, onSave, templates);
+    const b = mountBuilder(root, p, onSave);
     return { root, b };
   };
   const byLabel = (root: HTMLElement, label: string) => root.querySelector(`[aria-label="${label}"]`) as HTMLElement;
@@ -428,11 +428,24 @@ describe('builder layout and tools', () => {
     expect(b.get().pools.items.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'fox', 'owl']);
   });
 
-  it('numbers step rows and names teams in the team select', () => {
+  it('numbers step rows once and names teams in the team select', () => {
     const { root } = mountWith();
     openStep(root);
 
-    expect([root.querySelector('ol.steps .num')!.textContent, [...byLabel(root, 'Step 1 team').querySelectorAll('option')].map((o) => o.textContent)]).toEqual(['1', ['Team A', 'Team B']]);
+    expect([root.querySelector('ol.steps .num'), root.querySelector('.step-summary')!.textContent!.startsWith('#1 · '), [...byLabel(root, 'Step 1 team').querySelectorAll('option')].map((o) => o.textContent)])
+      .toEqual([null, true, ['Team A', 'Team B']]);
+  });
+
+  it('folds quick fill behind a closed disclosure that stays open after use', () => {
+    const { root } = mountWith();
+    const fold = () => root.querySelector('details.quick-fill') as HTMLDetailsElement;
+    expect([fold().open, fold().querySelector('summary')!.textContent]).toEqual([false, 'Quick fill']);
+
+    fold().open = true;
+    fold().dispatchEvent(new Event('toggle'));
+    clickButton(root, 'Alternate A/B');
+
+    expect(fold().open).toBe(true);
   });
 
   it('duplicates a step', () => {
@@ -542,14 +555,14 @@ describe('builder layout and tools', () => {
 
     it('gives the short link for a preset opened from one', async () => {
       const root = document.createElement('div');
-      mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+      mountBuilder(root, newPreset(), saveOk(), 'p1');
 
       expect(await copy(root)).toBe(short);
     });
 
     it('gives a link holding the whole preset once it differs from the saved one, and says how to get a short one', async () => {
       const root = document.createElement('div');
-      mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+      mountBuilder(root, newPreset(), saveOk(), 'p1');
       clickButton(root, 'Add step');
 
       const link = await copy(root);
@@ -559,7 +572,7 @@ describe('builder layout and tools', () => {
 
     it('forgets the saved preset when another preset is loaded', async () => {
       const root = document.createElement('div');
-      const b = mountBuilder(root, newPreset(), saveOk(), [], 'p1');
+      const b = mountBuilder(root, newPreset(), saveOk(), 'p1');
       b.set({ ...newPreset(), name: 'Other' });
 
       expect(await copy(root)).not.toContain('#preset/');
@@ -575,15 +588,9 @@ describe('builder layout and tools', () => {
     expect(b.get().steps).toHaveLength(1);
   });
 
-  it('loads a built-in preset from the footer', async () => {
-    const other = { ...newPreset(), name: 'Other' };
-    const { root, b } = mountWith(newPreset(), undefined, [{ label: 'Other', preset: other }]);
-    const sel = byLabel(root, 'Load from built-in') as HTMLSelectElement;
-
-    sel.value = '0';
-    await fire(sel);
-
-    expect(b.get().name).toBe('Other');
+  it('has no Load from built-in control in the footer', () => {
+    const { root } = mountWith();
+    expect(root.querySelector('[aria-label="Load from built-in"]')).toBeNull();
   });
 
   it('asks for a numeric keypad on number fields', () => {

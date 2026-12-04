@@ -176,6 +176,7 @@ test('quick fill alternate, mirror and repeat', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove step 1' }).click();
   await expect(stepRows(page)).toHaveCount(0);
 
+  await page.getByText('Quick fill', { exact: true }).click();
   await commit(page, 'Quick fill steps', '4');
   await page.getByRole('button', { name: 'Alternate A/B' }).click();
   const teams = () => summaries(page).evaluateAll((els) => els.map((e) => /Team (\w)/.exec(e.textContent!)![1]));
@@ -337,7 +338,7 @@ test('raw JSON: invalid keeps the form, valid replaces it; Copy JSON', async ({ 
   expect(copied).toMatchObject({ name: 'Replaced', steps: [{ team: 'A', action: 'pick' }, { team: 'B', action: 'pick' }] });
 });
 
-test('Reset and Load from built-in', async ({ page }) => {
+test('Reset', async ({ page }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Kept name');
   await save(page);
@@ -346,9 +347,6 @@ test('Reset and Load from built-in', async ({ page }) => {
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
   await expect(nameBox(page)).toHaveValue('Kept name');
   await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
-
-  await page.getByRole('combobox', { name: 'Load from built-in' }).selectOption({ label: 'Captains Mode' });
-  await expect(nameBox(page)).toHaveValue('Captains Mode');
 });
 
 test('copy preset link: short while saved, long after an edit; both open the preset elsewhere', async ({ page, player }) => {
@@ -392,4 +390,52 @@ test('another browser can edit a saved preset only as a copy', async ({ page, pl
   const again = await page.context().newPage();
   await again.goto(url);
   await expect(nameBox(again)).toHaveValue('Owner preset');
+});
+
+test('the builder fits a 390px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWith(page, heroes(6));
+  const m = await page.evaluate(() => {
+    const tabs = document.querySelector('.tablist')!;
+    return {
+      pageWidth: document.documentElement.scrollWidth,
+      summary: document.querySelector('.step-summary')!.getBoundingClientRect().width,
+      tabsScroll: tabs.scrollWidth - tabs.clientWidth,
+      bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
+    };
+  });
+  expect(m.pageWidth).toBeLessThanOrEqual(390);
+  expect(m.summary).toBeGreaterThan(250);
+  expect(m.tabsScroll).toBeLessThanOrEqual(1);
+  expect(m.bar).toBeLessThan(110);
+
+  await page.locator('summary[aria-label="heroes pool actions"]').click();
+  const menu = (await page.locator('.menu-list').boundingBox())!;
+  expect([menu.x >= 0, menu.x + menu.width <= 390]).toEqual([true, true]);
+
+  const row = await page.evaluate(() => {
+    const head = document.querySelector('.step-head')!.getBoundingClientRect();
+    const last = document.querySelector('.step-head > button:last-child')!.getBoundingClientRect();
+    return Math.round(head.right - last.right);
+  });
+  expect(row).toBeLessThan(16);
+
+  await page.keyboard.press('Escape');
+  await save(page);
+  await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible();
+  const after = await page.evaluate(() => ({
+    pageWidth: document.documentElement.scrollWidth,
+    tallest: Math.max(...[...document.querySelectorAll('.bar-actions button')].map((b) => Math.round(b.getBoundingClientRect().height))),
+    bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
+  }));
+  expect(after.pageWidth).toBeLessThanOrEqual(390);
+  expect(after.tallest).toBeLessThan(50);
+  expect(after.bar).toBeLessThan(160);
+});
+
+test('a long pool id wraps instead of widening a 390px phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const id = 'averyveryverylongpoolidentifierwithoutanyspacesatallinside';
+  await openWith(page, draft('Builder test', { [id]: { items: items('h', 6) } }, [team('A', 'ban', id)]));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

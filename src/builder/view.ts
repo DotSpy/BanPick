@@ -13,12 +13,6 @@ import { poolSummary, stepSummary } from './summary';
 
 export type SaveResult = { ok: true; links: Link[]; presetId: string } | { ok: false; error: string };
 
-/** A preset the builder can start from ("Load from built-in"). */
-export interface Template {
-  label: string;
-  preset: Preset;
-}
-
 /** Runs after the browser has moved focus, so a re-render does not steal it from the field the user tabbed to. */
 const later = (fn: () => void) => void setTimeout(fn, 0);
 
@@ -58,7 +52,7 @@ const PAGE = 50;
  * Mounts the builder into `root`. `onSave` receives only validated presets.
  * `savedId` is the stored preset `initial` was loaded from; while the preset matches it, Copy preset link gives the short link.
  */
-export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, templates: Template[] = [], savedId: string | null = null) {
+export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Preset) => Promise<SaveResult>, savedId: string | null = null) {
   let preset = initial;
   let clean = JSON.stringify(initial);
   let savedAt: number | null = null;
@@ -75,6 +69,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   const filters: Record<string, string> = {};
   const limits: Record<string, number> = {};
   const quick = { action: 'ban' as 'ban' | 'pick', pool: '', count: 4 };
+  let quickOpen = false;
   const content = h('div');
   const status = h('p', { className: 'status', role: 'status' });
   const linksSlot = h('div');
@@ -184,7 +179,6 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
         ondrop: (e: DragEvent) => dropStep(e, i),
       },
       h('div', { className: 'step-head' },
-        h('span', { className: 'num', textContent: String(i + 1) }),
         h('span', { className: 'handle', textContent: '\u22ee\u22ee', title: 'Drag to reorder' }),
         h('button', { type: 'button', className: 'step-summary', ariaExpanded: String(open), ariaLabel: `Edit step ${i + 1}`, title: 'Click to edit', onclick: () => { openStep = open ? null : i; render(); } }, stepSummary(s, i)),
         btn('\u2191', () => stepOp(E.moveStep(preset, i, i - 1)), { className: 'icon ghost', ariaLabel: `Move step ${i + 1} up` }),
@@ -298,13 +292,15 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     const pools = Object.keys(preset.pools);
     const pool = pools.includes(quick.pool) ? quick.pool : pools[0];
     const none = !preset.steps.length;
-    return h('div', { className: 'quick' },
-      field('Quick fill', select('Quick fill action', quick.action, ['ban', 'pick'], (v) => (quick.action = v as 'ban' | 'pick'))),
-      field('Pool', select('Quick fill pool', pool, pools, (v) => (quick.pool = v))),
-      field('Steps', numberInput('Quick fill steps', quick.count, 1, (v) => (quick.count = Math.max(1, Math.floor(v) || 1)))),
-      btn('Alternate A/B', () => stepOp(E.alternateSteps(preset, quick.action, pool, quick.count)), { className: 'secondary', title: 'Add the steps, alternating Team A and Team B' }),
-      btn('Mirror', () => stepOp(E.mirrorLastStep(preset)), { className: 'secondary', disabled: none, title: 'Add a copy of the last step with the teams swapped' }),
-      btn('Repeat \u00d7N', () => stepOp(E.repeatLastStep(preset, quick.count)), { className: 'secondary', disabled: none, title: 'Add N copies of the last step (N is the Steps field)' }));
+    return h('details', { className: 'quick-fill', open: quickOpen, ontoggle: (e: Event) => (quickOpen = (e.target as HTMLDetailsElement).open) },
+      h('summary', { textContent: 'Quick fill' }),
+      h('div', { className: 'quick' },
+        field('Action', select('Quick fill action', quick.action, ['ban', 'pick'], (v) => (quick.action = v as 'ban' | 'pick'))),
+        field('Pool', select('Quick fill pool', pool, pools, (v) => (quick.pool = v))),
+        field('Steps', numberInput('Quick fill steps', quick.count, 1, (v) => (quick.count = Math.max(1, Math.floor(v) || 1)))),
+        btn('Alternate A/B', () => stepOp(E.alternateSteps(preset, quick.action, pool, quick.count)), { className: 'secondary', title: 'Add the steps, alternating Team A and Team B' }),
+        btn('Mirror', () => stepOp(E.mirrorLastStep(preset)), { className: 'secondary', disabled: none, title: 'Add a copy of the last step with the teams swapped' }),
+        btn('Repeat \u00d7N', () => stepOp(E.repeatLastStep(preset, quick.count)), { className: 'secondary', disabled: none, title: 'Add N copies of the last step (N is the Steps field)' })));
   };
 
   const importJson = (text: string) => {
@@ -393,14 +389,9 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     const minutes = savedAt === null ? 0 : Math.floor((Date.now() - savedAt) / 60000);
     const reason = !preset.name.trim() ? 'Enter a preset name to save' : problems ? `Fix ${problems} error${problems === 1 ? '' : 's'} to save` : '';
     const note = reason || (dirty ? 'Unsaved changes' : savedAt !== null ? `Saved ${minutes < 1 ? 'just now' : `${minutes} min ago`}` : '');
-    const load = templates.length
-      ? h('select', { ariaLabel: 'Load from built-in', onchange: (e: Event) => { const t = templates[Number((e.target as HTMLSelectElement).value)]; if (t) later(() => update(structuredClone(t.preset))); } },
-          h('option', { value: '', textContent: 'Load from built-in\u2026' }), ...templates.map((t, i) => h('option', { value: String(i), textContent: t.label })))
-      : '';
     bar.replaceChildren(
       h('span', { className: 'bar-note', textContent: note }),
       h('span', { className: 'bar-actions' },
-        load,
         btn('Reset', () => update(JSON.parse(clean)), { className: 'ghost', disabled: !dirty, title: 'Go back to the last saved or loaded version' }),
         btn('Copy preset link', () => void copyPresetLink(), { className: 'ghost' }),
         onSave ? btn('Save', () => valid && void save(valid), { disabled: !valid || !preset.name.trim(), title: reason }) : '',
