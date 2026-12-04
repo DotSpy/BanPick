@@ -545,7 +545,6 @@ ol.steps > li.ban { border-left: 4px solid var(--danger); }
 ol.steps > li.pick, ol.steps > li.choose { border-left: 4px solid var(--success); }
 ol.steps > li.pause, ol.steps > li.pause:nth-child(even) { border-left: 4px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
 ol.steps > li.pause .step-summary { color: var(--pause-text); font-style: italic; }
-.num { flex: none; width: 1.75rem; text-align: center; color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
 .handle { flex: none; color: var(--muted); cursor: grab; user-select: none; padding: 0 var(--s-1); letter-spacing: -0.2em; }
 .order { overflow-x: auto; padding-bottom: var(--s-2); }
 .lane { display: flex; align-items: center; gap: var(--s-1); margin-bottom: var(--s-1); width: max-content; }
@@ -560,7 +559,7 @@ ol.steps > li.pause .step-summary { color: var(--pause-text); font-style: italic
 #app .chip.pick, #app .chip.choose { border: 1px solid var(--success); background: var(--success-bg); }
 #app .chip.pick i, #app .chip.choose i { color: var(--success); }
 .json-adv { margin-top: var(--s-4); }
-.json-adv summary { cursor: pointer; font-weight: 600; min-height: var(--tap); line-height: var(--tap); }
+.json-adv summary, .quick-fill > summary { cursor: pointer; font-weight: 600; min-height: var(--tap); line-height: var(--tap); }
 .json-adv textarea.json { max-height: 24rem; }
 .builder-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); margin-top: var(--s-4); padding: var(--s-3) var(--s-4); border-top: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .bar-note { color: var(--muted); font-size: var(--fs-sm); }

@@ -176,6 +176,7 @@ test('quick fill alternate, mirror and repeat', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove step 1' }).click();
   await expect(stepRows(page)).toHaveCount(0);
 
+  await page.getByText('Quick fill', { exact: true }).click();
   await commit(page, 'Quick fill steps', '4');
   await page.getByRole('button', { name: 'Alternate A/B' }).click();
   const teams = () => summaries(page).evaluateAll((els) => els.map((e) => /Team (\w)/.exec(e.textContent!)![1]));

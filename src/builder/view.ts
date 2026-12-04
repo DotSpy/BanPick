@@ -69,6 +69,7 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
   const filters: Record<string, string> = {};
   const limits: Record<string, number> = {};
   const quick = { action: 'ban' as 'ban' | 'pick', pool: '', count: 4 };
+  let quickOpen = false;
   const content = h('div');
   const status = h('p', { className: 'status', role: 'status' });
   const linksSlot = h('div');
@@ -178,7 +179,6 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
         ondrop: (e: DragEvent) => dropStep(e, i),
       },
       h('div', { className: 'step-head' },
-        h('span', { className: 'num', textContent: String(i + 1) }),
         h('span', { className: 'handle', textContent: '\u22ee\u22ee', title: 'Drag to reorder' }),
         h('button', { type: 'button', className: 'step-summary', ariaExpanded: String(open), ariaLabel: `Edit step ${i + 1}`, title: 'Click to edit', onclick: () => { openStep = open ? null : i; render(); } }, stepSummary(s, i)),
         btn('\u2191', () => stepOp(E.moveStep(preset, i, i - 1)), { className: 'icon ghost', ariaLabel: `Move step ${i + 1} up` }),
@@ -292,13 +292,15 @@ export function mountBuilder(root: HTMLElement, initial: Preset, onSave?: (p: Pr
     const pools = Object.keys(preset.pools);
     const pool = pools.includes(quick.pool) ? quick.pool : pools[0];
     const none = !preset.steps.length;
-    return h('div', { className: 'quick' },
-      field('Quick fill', select('Quick fill action', quick.action, ['ban', 'pick'], (v) => (quick.action = v as 'ban' | 'pick'))),
-      field('Pool', select('Quick fill pool', pool, pools, (v) => (quick.pool = v))),
-      field('Steps', numberInput('Quick fill steps', quick.count, 1, (v) => (quick.count = Math.max(1, Math.floor(v) || 1)))),
-      btn('Alternate A/B', () => stepOp(E.alternateSteps(preset, quick.action, pool, quick.count)), { className: 'secondary', title: 'Add the steps, alternating Team A and Team B' }),
-      btn('Mirror', () => stepOp(E.mirrorLastStep(preset)), { className: 'secondary', disabled: none, title: 'Add a copy of the last step with the teams swapped' }),
-      btn('Repeat \u00d7N', () => stepOp(E.repeatLastStep(preset, quick.count)), { className: 'secondary', disabled: none, title: 'Add N copies of the last step (N is the Steps field)' }));
+    return h('details', { className: 'quick-fill', open: quickOpen, ontoggle: (e: Event) => (quickOpen = (e.target as HTMLDetailsElement).open) },
+      h('summary', { textContent: 'Quick fill' }),
+      h('div', { className: 'quick' },
+        field('Action', select('Quick fill action', quick.action, ['ban', 'pick'], (v) => (quick.action = v as 'ban' | 'pick'))),
+        field('Pool', select('Quick fill pool', pool, pools, (v) => (quick.pool = v))),
+        field('Steps', numberInput('Quick fill steps', quick.count, 1, (v) => (quick.count = Math.max(1, Math.floor(v) || 1)))),
+        btn('Alternate A/B', () => stepOp(E.alternateSteps(preset, quick.action, pool, quick.count)), { className: 'secondary', title: 'Add the steps, alternating Team A and Team B' }),
+        btn('Mirror', () => stepOp(E.mirrorLastStep(preset)), { className: 'secondary', disabled: none, title: 'Add a copy of the last step with the teams swapped' }),
+        btn('Repeat \u00d7N', () => stepOp(E.repeatLastStep(preset, quick.count)), { className: 'secondary', disabled: none, title: 'Add N copies of the last step (N is the Steps field)' })));
   };
 
   const importJson = (text: string) => {

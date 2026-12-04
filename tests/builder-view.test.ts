@@ -428,11 +428,24 @@ describe('builder layout and tools', () => {
     expect(b.get().pools.items.items.map((i) => i.id)).toEqual(['item-1', 'item-2', 'fox', 'owl']);
   });
 
-  it('numbers step rows and names teams in the team select', () => {
+  it('numbers step rows once and names teams in the team select', () => {
     const { root } = mountWith();
     openStep(root);
 
-    expect([root.querySelector('ol.steps .num')!.textContent, [...byLabel(root, 'Step 1 team').querySelectorAll('option')].map((o) => o.textContent)]).toEqual(['1', ['Team A', 'Team B']]);
+    expect([root.querySelector('ol.steps .num'), root.querySelector('.step-summary')!.textContent!.startsWith('#1 · '), [...byLabel(root, 'Step 1 team').querySelectorAll('option')].map((o) => o.textContent)])
+      .toEqual([null, true, ['Team A', 'Team B']]);
+  });
+
+  it('folds quick fill behind a closed disclosure that stays open after use', () => {
+    const { root } = mountWith();
+    const fold = () => root.querySelector('details.quick-fill') as HTMLDetailsElement;
+    expect([fold().open, fold().querySelector('summary')!.textContent]).toEqual([false, 'Quick fill']);
+
+    fold().open = true;
+    fold().dispatchEvent(new Event('toggle'));
+    clickButton(root, 'Alternate A/B');
+
+    expect(fold().open).toBe(true);
   });
 
   it('duplicates a step', () => {
