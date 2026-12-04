@@ -69,7 +69,12 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
       }
     : undefined;
   const builder = mountBuilder(builderEl, initial, onSave, savedId);
-  mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, startInBuilder: linked !== undefined });
+  mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
+    saveLinked: firestore ? async (p) => {
+      const result = await savePreset(firestorePresetStore(firestore, currentUid), { uid: await currentUid(), now: Date.now, newId: shortId }, p);
+      if (!result.ok) throw new Error(result.error);
+      return result.value;
+    } : undefined });
 }
 
 const base = () => location.origin + location.pathname;

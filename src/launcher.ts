@@ -29,12 +29,19 @@ export interface LauncherDeps {
   /** Opens a room link; defaults to navigating this tab to it. */
   open?: (url: string) => void;
   startInBuilder?: boolean;
+  linked?: { preset: Preset; ref: string | null };
+  saveLinked?: (p: Preset) => Promise<string>;
 }
 
 /** Lets a user start a room from a built-in preset, or load a copy of it into the builder. */
 export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   const entries = d.groups.flatMap((g) => g.presets);
-  let selected = entries[0];
+  const linked = d.linked;
+  const linkedEntry = linked ? { id: 'linked-preset', preset: linked.preset, tag: 'Shared' } : undefined;
+  if (linkedEntry) entries.unshift(linkedEntry);
+  let selected = linkedEntry ?? entries.find((e) => e.id === loadRecent(d.storage)[0]) ?? entries[0];
+  let creating = false;
+  const status = h('p', { role: 'status', className: 'launch-status' });
   const inputs = new Map<string, HTMLInputElement>();
   const preview = h('aside', { className: 'preset-preview', ariaLive: 'polite' });
   const recent = h('div', { className: 'recent' });
@@ -46,10 +53,16 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       h('h3', { textContent: title }),
       h('p', { className: 'hint', textContent: [meta, selected.tag].filter(Boolean).join(' \u00b7 ') }),
       h('p', { className: 'preview-totals', textContent: `Team A: ${t.A.ban} bans, ${t.A.pick} picks \u00b7 Team B: ${t.B.ban} bans, ${t.B.pick} picks \u00b7 ${timerSummary(selected.preset)}` }),
-      h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l) => h('li', { className: l.team ? `team-${l.team}` : 'pause', textContent: l.text }))),
+      h('div', { className: 'quick-actions launcher-actions' },
+        h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
+        h('button', { type: 'button', className: 'primary-action', disabled: creating, onclick: () => void createRoom() }, glyph('play'), 'Start draft')),
+      status,
+      h('details', { className: 'draft-details' }, h('summary', { textContent: `Draft order · ${selected.preset.steps.length} steps` }),
+        h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l, i) => h('li', { className: l.team ? `team-${l.team} action-${selected.preset.steps[i].action}` : 'pause', textContent: l.text })))),
     );
   };
   const choose = (id: string) => {
+    if (!creating) status.textContent = '';
     selected = entries.find((e) => e.id === id) ?? selected;
     inputs.get(selected.id)!.checked = true;
     renderPreview();
@@ -81,28 +94,47 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     d.onEditCopy(p);
     showBuilder();
   };
-  const createRoom = () => {
-    used();
-    const { url } = roomLink(d.base, d.newId(), `builtin-${selected.id}`);
-    (d.open ?? ((u: string) => location.assign(u)))(url);
+  const createRoom = async () => {
+    if (creating) return;
+    const entry = selected;
+    creating = true;
+    const start = preview.querySelector<HTMLButtonElement>('.primary-action');
+    if (start) start.disabled = true;
+    status.textContent = 'Creating room…';
+    try {
+      let ref = `builtin-${entry.id}`;
+      if (entry === linkedEntry && linked) {
+        if (linked.ref) ref = linked.ref;
+        else if (d.saveLinked) ref = await d.saveLinked(linked.preset);
+        else throw new Error('Firebase is not configured');
+      } else used();
+      const { url } = roomLink(d.base, d.newId(), ref);
+      (d.open ?? ((u: string) => location.assign(u)))(url);
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = `Could not start draft: ${String(error)}`;
+    } finally {
+      creating = false;
+      const start = preview.querySelector<HTMLButtonElement>('.primary-action');
+      if (start) start.disabled = false;
+    }
   };
   const editCopy = () => {
-    used();
-    edit(structuredClone(selected.preset));
+    if (selected !== linkedEntry) used();
+    if (selected === linkedEntry) showBuilder();
+    else edit(structuredClone(selected.preset));
   };
 
   const presets = h('div', { role: 'tabpanel', className: 'launcher-grid' },
     h('div', { className: 'launcher-list' },
       recent,
-      ...d.groups.map(group),
-      h('div', { className: 'launcher-actions' },
-        h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
-        h('button', { type: 'button', className: 'primary-action', onclick: createRoom }, glyph('play'), 'Create room'))),
+      ...(linkedEntry ? [group({ label: 'Shared preset', presets: [linkedEntry] })] : []),
+      ...d.groups.map(group)),
     preview);
   const ai = h('div', { role: 'tabpanel' }, aiPanel(edit));
 
   d.builder.setAttribute('role', 'tabpanel');
-  const t = tabs([['Built-in presets', presets], ['Preset builder', d.builder], ['Build with AI', ai, glyph('sparkle')]]);
+  const t = tabs([['Quick Start', presets], ['Preset builder', d.builder], ['Build with AI', ai, glyph('sparkle')]]);
   showBuilder = () => t.select(1);
   root.replaceChildren(
     h('h2', { textContent: 'Start a draft' }),

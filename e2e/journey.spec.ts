@@ -38,7 +38,7 @@ test('a host builds a preset, shares the room and two captains draft it to the r
   await expect(page.getByRole('status').filter({ hasText: 'Saved. Share these links:' })).toBeVisible();
 
   const popup = page.waitForEvent('popup');
-  await button(page, 'Create room').click();
+  await button(page, 'Start draft').click();
   const alice = await popup;
   await join(alice, 'Alice');
   await button(alice, 'Copy link').click();
