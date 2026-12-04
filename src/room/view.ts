@@ -195,10 +195,12 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   let lastStep = -1;
   let afterRender = () => {};
   let restoreRows = () => {};
+  // Set by the filter controls so only their redraw fades the tiles in, not a live update.
+  let filtered = false;
   let activeChip = -1;
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   // The search box, filter rows and log are created once so typing, focus and the log's open state survive live updates.
-  const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; render(); } }) as HTMLInputElement;
+  const search = h('input', { type: 'search', placeholder: 'Filter items\u2026', ariaLabel: 'Filter items', oninput: () => { filter = { ...filter, query: search.value }; filtered = true; render(); } }) as HTMLInputElement;
   const rowsEl = h('div', { className: 'filter-rows' });
   const filterEl = h('div', { className: 'filter' }, search, rowsEl);
   // The first row (the preset's main tag, else the first tag the items carry; WARNO: side) is a joined switch, the others pills, so the rows read differently.
@@ -207,6 +209,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     const pick = (key: string, value: string | null) => {
       const above = rows.slice(0, rows.findIndex((r) => r.key === key)).filter((r) => r.active !== null);
       filter = { ...filter, tags: { ...Object.fromEntries(above.map((r) => [r.key, r.active!])), ...(value === null ? {} : { [key]: value }) } };
+      filtered = true;
       render();
     };
     // The rows are rebuilt on every update: carry each row's sideways scroll and the focused button over, as the strip and search box keep theirs.
@@ -236,6 +239,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   };
 
   function render() {
+    const fade = filtered;
+    filtered = false;
     afterRender = () => {};
     const s = room.state;
     if (!s) {
@@ -314,7 +319,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
       const grid = (ids: string[], size: number, offSide: boolean) => {
         const tiles = ids.map((id) => itemButton(s, turn, id, !myTurn, sel?.team === viewer && sel?.itemId === id && !sel.random, () => void room.select(id), seen, viewer, offSide));
         if (turn.random && !offSide) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
-        return h('div', { className: size <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles);
+        return h('div', { className: `items${size <= FEW_OPTIONS ? ' few' : ''}${fade ? ' fade-in' : ''}` }, ...tiles);
       };
       let matched = 0;
       if (sections) {

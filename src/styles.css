@@ -661,6 +661,9 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 #app .faction-tabs.switch button.tab[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true']:hover,
 #app .faction-tabs.switch button.tab[aria-pressed='true'] + button.tab { box-shadow: none; }
 #app .faction-tabs.switch button.tab[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true']:hover { background: var(--primary); color: var(--on-primary); }
+@keyframes tile-in { from { opacity: 0; } }
+.items.fade-in > button { animation: tile-in 150ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .items.fade-in > button { animation: none; } }
 #app .faction-tabs.pills button.tab { padding-inline: var(--s-2); font-size: var(--fs-sm); }
 #app .faction-tabs.pills button.tab[aria-pressed='true'], #app .faction-tabs.pills button.tab[aria-pressed='true']:hover { background: var(--info-bg); border-color: var(--primary); color: var(--text); }
 @media (max-width: 40rem) {

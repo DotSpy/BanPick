@@ -163,6 +163,29 @@ describe('item filter', () => {
     expect([...root.querySelectorAll('.filter-row [role=group]')].map((g) => g.className)).toEqual(['faction-tabs switch', 'faction-tabs pills']);
   });
 
+  const fading = (root: HTMLElement) => [...root.querySelectorAll('.items')].map((g) => g.classList.contains('fade-in'));
+
+  it('fades the tiles in after a filter button, but not after a live update', async () => {
+    const { a, root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+
+    press(root, 'UK');
+    const pressed = fading(root);
+    await a.select('ranger');
+    await flush();
+
+    expect([pressed, fading(root)]).toEqual([[true], [false]]);
+  });
+
+  it('fades the tiles in after typing a search', async () => {
+    const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
+    const search = root.querySelector<HTMLInputElement>('.filter input')!;
+
+    search.value = 'ra';
+    search.dispatchEvent(new Event('input'));
+
+    expect(fading(root)).toEqual([true]);
+  });
+
   it('clears a nation choice when the side changes, so it does not come back', async () => {
     const { root } = await drafting(nations([step('A', 'pick', 'divisions')]));
 
