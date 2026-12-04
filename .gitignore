@@ -12,3 +12,6 @@ vite.*.log
 firebase-debug.log
 test-results/
 playwright-report/
+
+# Design specs and plans stay local
+docs/superpowers/
