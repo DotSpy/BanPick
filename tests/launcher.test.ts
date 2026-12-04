@@ -79,6 +79,13 @@ describe('launcher', () => {
     expect([...mount().querySelectorAll('[role=tab]')].map((t) => t.textContent)).toEqual(['Quick Start', 'Preset builder', 'Build with AI']);
   });
 
+  it('opens on the Preset builder tab when asked', () => {
+    const root = document.createElement('div');
+    mountLauncher(root, { groups: [{ label: 'All', presets }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: memory(), startInBuilder: true });
+
+    expect([tab(root, 'Preset builder').getAttribute('aria-selected'), tab(root, 'Quick Start').getAttribute('aria-selected')]).toEqual(['true', 'false']);
+  });
+
   it('puts a sparkle icon on the Build with AI tab', () => {
     expect(tab(mount(), 'Build with AI').querySelector('svg.glyph')).not.toBeNull();
   });

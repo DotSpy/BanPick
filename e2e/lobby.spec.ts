@@ -151,7 +151,8 @@ test('the room links back to its preset and to a new room with it', async ({ pag
 
   await page.getByRole('link', { name: 'Edit preset' }).click();
   await expect(page).toHaveURL(new RegExp(`#preset/${presetRef}$`));
-  await expect(page.locator('.preset-preview h3')).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Preset builder' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'Preset name' })).not.toHaveValue('');
 
   await page.goBack();
   await page.getByRole('link', { name: 'New room with this preset' }).click();
@@ -164,7 +165,8 @@ test('a room from a built-in links back to that built-in', async ({ page }) => {
   await page.goto('/#room/b1/builtin-captains-mode');
   await page.getByRole('link', { name: 'Edit preset' }).click();
   await expect(page).toHaveURL(/#preset\/builtin-captains-mode$/);
-  await expect(page.locator('.preset-preview h3')).toContainText('Captains Mode');
+  await expect(page.getByRole('tab', { name: 'Preset builder' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('textbox', { name: 'Preset name' })).toHaveValue('Captains Mode');
 });
 
 test('reload during a pending flip keeps the flip', async ({ page, player, reopen }) => {

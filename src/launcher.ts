@@ -29,6 +29,8 @@ export interface LauncherDeps {
   /** Opens a room link; defaults to navigating this tab to it. */
   open?: (url: string) => void;
   linked?: { preset: Preset; ref: string | null };
+  /** Opens on the Preset builder tab, as for a preset's own address. */
+  startInBuilder?: boolean;
   saveLinked?: (p: Preset) => Promise<string>;
 }
 
@@ -159,6 +161,7 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   d.builder.setAttribute('role', 'tabpanel');
   const t = tabs([['Quick Start', presets], ['Preset builder', d.builder], ['Build with AI', ai, glyph('sparkle')]]);
   showBuilder = () => t.select(1);
+  if (d.startInBuilder) showBuilder();
   root.replaceChildren(
     h('h2', { textContent: 'Start a draft' }),
     h('p', { className: 'hint onboarding', textContent: 'Pick a preset, create a room, share the link with the other team.' }),

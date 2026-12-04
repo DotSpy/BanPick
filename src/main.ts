@@ -52,10 +52,10 @@ async function openBuilder(code: string) {
 async function openSavedPreset(presetId: string) {
   const preset = await resolvePreset(presetId);
   if (typeof preset === 'string') return show(preset);
-  mountEditor(preset, presetId);
+  mountEditor(preset, presetId, true);
 }
 
-function mountEditor(linked: Preset | undefined, savedId: string | null) {
+function mountEditor(linked: Preset | undefined, savedId: string | null, inBuilder = false) {
   const initial = linked ?? newPreset();
   const launcherEl = h('div');
   const builderEl = h('div');
@@ -77,7 +77,7 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
       location.assign(base() + roomHash(shortId(), id));
     },
   });
-  const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
+  const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined, startInBuilder: inBuilder,
     saveLinked: firestore ? async (p) => {
       const result = await savePreset(firestorePresetStore(firestore, currentUid), { uid: await currentUid(), now: Date.now, newId: shortId }, p);
       if (!result.ok) throw new Error(result.error);

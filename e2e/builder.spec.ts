@@ -354,8 +354,7 @@ test('the preset address left by Start draft opens the preset in another browser
 
   const other = await player();
   await other.goto(page.url());
-  await expect(other.locator('.preset-preview h3')).toHaveText('Shared preset');
-  await other.getByRole('button', { name: 'Edit copy' }).click();
+  await expect(other.getByRole('tab', { name: 'Preset builder' })).toHaveAttribute('aria-selected', 'true');
   await expect(nameBox(other)).toHaveValue('Shared preset');
 });
 
@@ -365,7 +364,6 @@ test('Quick Start launches the edited shared copy without changing the original'
   const original = await start(page);
   const other = await player();
   await other.goto(`/#preset/${original}`);
-  await other.getByRole('button', { name: 'Edit copy' }).click();
   await commit(other, 'Preset name', 'Edited shared preset');
   await other.getByRole('tab', { name: 'Quick Start' }).click();
   await expect(other.locator('.preset-preview h3')).toHaveText('Edited shared preset');
@@ -374,7 +372,7 @@ test('Quick Start launches the edited shared copy without changing the original'
   expect(new URL(other.url()).hash.split('/').at(-1)).not.toBe(original);
   await expect(other).toHaveTitle('Edited shared preset · BanPick');
   await page.goto(`/#preset/${original}`);
-  await expect(page.locator('.preset-preview h3')).toHaveText('Original shared preset');
+  await expect(nameBox(page)).toHaveValue('Original shared preset');
 });
 
 test('another browser can edit a saved preset only as a copy', async ({ page, player }) => {
@@ -385,7 +383,6 @@ test('another browser can edit a saved preset only as a copy', async ({ page, pl
 
   const other = await player();
   await other.goto(url);
-  await other.getByRole('button', { name: 'Edit copy' }).click();
   await expect(nameBox(other)).toHaveValue('Owner preset');
   await commit(other, 'Preset name', 'Copy by someone else');
   const copyId = await start(other);
@@ -393,7 +390,7 @@ test('another browser can edit a saved preset only as a copy', async ({ page, pl
 
   const again = await page.context().newPage();
   await again.goto(url);
-  await expect(again.locator('.preset-preview h3')).toHaveText('Owner preset');
+  await expect(nameBox(again)).toHaveValue('Owner preset');
 });
 
 test('the builder fits a 390px phone', async ({ page }) => {
