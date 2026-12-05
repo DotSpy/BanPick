@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { applyCommit, applyPick } from '../src/draft';
+import { applyCommit, applyPick, confirmNext } from '../src/draft';
 import { timeline } from '../src/timeline';
-import { makePreset, sideTagging, started, step } from './fixtures';
+import { items, makePreset, sideTagging, started, step } from './fixtures';
 
 const chips = (el: HTMLElement) => [...el.querySelectorAll('li')];
 const classes = (el: HTMLElement) => chips(el).map((c) => c.className);
+const statuses = (el: HTMLElement) => classes(el).map((c) => c.split(' ').pop());
+const between = { pauses: { between: true } };
 
 describe('timeline preview (no draft state)', () => {
   it('shows one chip per turn, expanding step counts', () => {
@@ -224,5 +226,74 @@ describe('random picks', () => {
     const s = draft(true);
 
     expect(chips(timeline(s.preset, s, null))[0].querySelector('.tl-body')!.textContent).toBe('map-1');
+  });
+});
+
+describe('timeline one current step', () => {
+  it('marks only the pause chip as current while waiting for confirmation', () => {
+    const s = started(makePreset([step('A', 'ban', 'maps', { pause: 'ready' })]));
+    const el = timeline(s.preset, s);
+
+    expect([statuses(el), chips(el)[1].hasAttribute('aria-current')]).toEqual([['current', 'upcoming'], false]);
+  });
+
+  it('marks only the pause chip as current during a timed pause', () => {
+    const s = started(makePreset([step('A', 'ban', 'maps', { pause: 20 })]));
+
+    expect(statuses(timeline(s.preset, s))).toEqual(['current', 'upcoming']);
+  });
+
+  it('makes the turn current once both captains confirmed', () => {
+    const s = started(makePreset([step('A', 'ban', 'maps', { pause: 'ready' })]));
+    confirmNext(s, 'A', 0);
+    confirmNext(s, 'B', 0);
+
+    expect(statuses(timeline(s.preset, s))).toEqual(['done', 'current']);
+  });
+});
+
+describe('timeline pauses between steps', () => {
+  const three = () => makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps'), step('A', 'pick', 'maps')], between);
+  const isPause = (el: HTMLElement) => chips(el).map((c) => c.classList.contains('pause'));
+
+  it('puts a ready pause before every turn but the first', () => {
+    const el = timeline(three());
+
+    expect([isPause(el), el.querySelector('.pause')!.textContent]).toEqual([[false, true, false, true, false], expect.stringContaining('Pause · both confirm')]);
+  });
+
+  it("shows a turn's own pause instead of a second one", () => {
+    const el = timeline(makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps', { pause: 20 })], between));
+
+    expect(chips(el).filter((c) => c.classList.contains('pause')).map((c) => c.textContent)).toEqual([expect.stringContaining('Pause 20s')]);
+  });
+
+  it('marks the ready check after a move as the one current step', () => {
+    const s = started(three());
+    applyPick(s, 'A', 'map-1', 0, false);
+
+    expect(statuses(timeline(s.preset, s))).toEqual(['done', 'current', 'upcoming', 'upcoming', 'upcoming']);
+  });
+
+  it('marks every chip done when the draft is finished', () => {
+    const s = started(three());
+    for (const [team, id] of [['A', 'map-1'], ['B', 'map-2'], ['A', 'map-3']] as const) {
+      applyPick(s, team, id, 0, false);
+      if (s.confirm) {
+        confirmNext(s, 'A', 0);
+        confirmNext(s, 'B', 0);
+      }
+    }
+
+    expect([s.phase, statuses(timeline(s.preset, s))]).toEqual(['done', ['done', 'done', 'done', 'done', 'done']]);
+  });
+
+  it('shows the pause before a skipped turn as skipped', () => {
+    const preset = makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps'), step('A', 'pick', 'divisions')], between);
+    preset.pools.maps.items = items('only');
+    const s = started(preset);
+    applyPick(s, 'A', 'only', 0, false);
+
+    expect(statuses(timeline(s.preset, s))).toEqual(['done', 'skipped', 'skipped', 'current', 'upcoming']);
   });
 });
