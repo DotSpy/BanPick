@@ -168,6 +168,7 @@ for (const readier of ['Alice', 'Bob'] as const) {
       await expect(readyCount(p)).toHaveText('Waiting for captains · 0/2 ready');
       await expect(seat(p, 'A').locator('.seat-status')).toHaveText('Alice');
       await expect(seat(p, 'B').locator('.seat-status')).toHaveText('Bob');
+      await expect(seat(p, readier === 'Alice' ? 'A' : 'B').locator('.seat-badge')).toHaveText('Not ready');
     }
     await button(accepter, 'Accept').click();
     await expect(flipResult(bob)).toHaveText(/won the flip$/);
