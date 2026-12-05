@@ -68,7 +68,7 @@ for (const key of ['paused', 'pauseStep'] as const) {
     const { alice, bob, all } = await draftRoom(page, player, key);
     await act(alice, 'H 1');
     for (const p of all) {
-      await expect(turn(p)).toHaveText('Paused');
+      await expect(turn(p)).toHaveText('Pause · next turn in');
       await expect(p.locator('.items button:not([disabled])')).toHaveCount(0);
     }
     for (const p of all) await expect(turn(p)).toHaveText('Bob to ban heroes', { timeout: 5000 });
@@ -80,7 +80,7 @@ for (const key of ['paused', 'pauseStep'] as const) {
     await act(alice, 'H 1');
     await expect(turn(bob)).toHaveText('Bob to ban heroes', { timeout: 5000 });
     await act(bob, 'H 2');
-    for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
+    for (const p of all) await expect(turn(p)).toHaveText('Pause · both captains confirm to continue');
     for (const p of [alice, bob]) {
       await expect(confirmRow(p, 'A')).toHaveText('Waiting');
       await expect(confirmRow(p, 'B')).toHaveText('Waiting');
@@ -91,7 +91,7 @@ for (const key of ['paused', 'pauseStep'] as const) {
     for (const p of [alice, bob]) await expect(confirmRow(p, 'A')).toHaveText('Confirmed');
     await expect(confirmRow(bob, 'B')).toHaveText('Waiting');
     await expect(confirmButton(alice)).toHaveCount(0);
-    for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
+    for (const p of all) await expect(turn(p)).toHaveText('Pause · both captains confirm to continue');
     await confirmButton(bob).click();
     for (const p of all) await expect(turn(p)).toHaveText('Alice to pick heroes');
   });
@@ -99,7 +99,7 @@ for (const key of ['paused', 'pauseStep'] as const) {
   test(`pauses between asks for confirmation after every pick (${key})`, async ({ page, player }) => {
     const { alice, bob, all } = await draftRoom(page, player, key);
     const passGate = async (next: string) => {
-      for (const p of all) await expect(turn(p)).toHaveText('Waiting for both captains to confirm');
+      for (const p of all) await expect(turn(p)).toHaveText('Pause · both captains confirm to continue');
       await confirmButton(alice).click();
       await confirmButton(bob).click();
       for (const p of all) await expect(turn(p)).toHaveText(next);

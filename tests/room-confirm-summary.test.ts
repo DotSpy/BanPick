@@ -75,3 +75,39 @@ describe('finished draft', () => {
     expect(view(a).querySelector('.result-row h4')!.textContent).toBe('Banned map');
   });
 });
+
+describe('pause banner', () => {
+  const banner = (root: HTMLElement) => root.querySelector('.turn [role=status]')!.textContent;
+  const look = (root: HTMLElement) => [banner(root), root.querySelector<HTMLElement>('.turn')!.dataset.step, !!root.querySelector('.items.paused')];
+
+  it('asks both captains to confirm to start before the first move', async () => {
+    const { a, view } = await seated(pausePreset());
+    await flush();
+
+    expect(look(view(a))).toEqual(['Pause · both captains confirm to start', undefined, true]);
+  });
+
+  it('asks both captains to confirm to continue after a move', async () => {
+    const { a, view } = await seated(makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps', { pause: 'ready' })]));
+    await a.act('map-1');
+    await flush();
+
+    expect(look(view(a))).toEqual(['Pause · both captains confirm to continue', undefined, true]);
+  });
+
+  it('names a timed pause', async () => {
+    const { a, view } = await seated(makePreset([step('A', 'ban', 'maps', { pause: 20 })]));
+    await flush();
+
+    expect(look(view(a))).toEqual(['Pause · next turn in', undefined, true]);
+  });
+
+  it('shows the turn with its step number once the pause is over', async () => {
+    const { a, b, view } = await seated(pausePreset());
+    await a.confirmNext();
+    await b.confirmNext();
+    await flush();
+
+    expect(look(view(a)).slice(1)).toEqual(['1', false]);
+  });
+});
