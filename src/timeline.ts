@@ -50,7 +50,9 @@ export function timeline(preset: Preset, state?: TimelineState, viewer: Team | n
       meta ? h('span', { className: 'tl-meta', textContent: meta }) : '',
     );
     if (pause === undefined) return [chip];
-    const pauseStatus = status === 'skipped' ? 'skipped' : active ? 'current' : i <= current ? 'done' : 'upcoming';
+    // A pause between steps runs only after a move, so one reached before any move never happened
+    const neverRan = t.pause === undefined && i <= current && !state?.history.some((e) => e.index < i);
+    const pauseStatus = status === 'skipped' || neverRan ? 'skipped' : active ? 'current' : i <= current ? 'done' : 'upcoming';
     const text = ready ? 'Pause \u00b7 both confirm' : `Pause ${pause}s`;
     const pauseChip = h('li', { className: `tl pause ${pauseStatus}`, title: `${text} before turn ${i + 1}`, ...(active ? { ariaCurrent: 'step' } : {}) },
       h('span', { className: 'tl-head' }, h('i', { textContent: 'PAUSE' })),

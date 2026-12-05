@@ -438,6 +438,7 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
 .tl.current { opacity: 1; box-shadow: 0 0 0 3px var(--focus); font-weight: 700; }
 .tl.pause { border: 2px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
 .tl.pause.done { opacity: 0.6; }
+.tl.pause.skipped { border-style: dashed; color: var(--muted); opacity: 0.6; }
 /* Phones: the order is one swipeable row; the room view keeps the active chip in view */
 @media (max-width: 40rem) {
   .timeline { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 5px; margin-inline: -5px; }

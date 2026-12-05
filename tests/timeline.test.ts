@@ -288,6 +288,14 @@ describe('timeline pauses between steps', () => {
     expect([s.phase, statuses(timeline(s.preset, s))]).toEqual(['done', ['done', 'done', 'done', 'done', 'done']]);
   });
 
+  it('shows a pause that never ran as skipped when the draft opens on a skip', () => {
+    const preset = makePreset([step('A', 'ban', 'divisions'), step('B', 'ban', 'maps'), step('A', 'pick', 'maps')], between);
+    preset.pools.divisions.items = [];
+    const s = started(preset);
+
+    expect([s.turnIndex, s.confirm, statuses(timeline(s.preset, s))]).toEqual([1, null, ['skipped', 'skipped', 'current', 'upcoming', 'upcoming']]);
+  });
+
   it('shows the pause before a skipped turn as skipped', () => {
     const preset = makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps'), step('A', 'pick', 'divisions')], between);
     preset.pools.maps.items = items('only');
