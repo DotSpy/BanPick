@@ -298,15 +298,17 @@ ol, ul { margin: var(--s-2) 0; padding-left: 0; list-style: none; }
 .preview-totals { font-size: var(--fs-sm); }
 /* Launcher preview: the room's timeline chips, compact and always wrapping, with a solid team badge on each turn */
 .preset-preview .timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.4rem, 1fr)); gap: 4px; overflow: visible; margin: var(--s-2) 0 0; padding: 0; }
-.preset-preview .tl { width: auto; min-height: 2.6rem; padding: 2px 4px; font-size: 0.625rem; border-width: 1px; }
-.preset-preview .tl-body, .preset-preview .tl-meta, .preset-preview .tl-head b { display: none; }
+.preset-preview .tl { position: relative; width: auto; min-height: 2.6rem; padding: 2px 4px; font-size: 0.625rem; border-width: 1px; }
+.preset-preview .tl-meta { display: none; }
+/* Off screen rather than display: none, so screen readers still read the team and target */
+.preset-preview .tl-body, .preset-preview .tl-head b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .preset-preview .tl-head { flex-wrap: wrap; justify-content: center; column-gap: 2px; }
 .preset-preview .tl-head i { letter-spacing: 0; }
-.preset-preview .tl.team-A, .preset-preview .tl.team-B { position: relative; padding-left: 16px; }
-.preset-preview .tl.team-A::before, .preset-preview .tl.team-B::before { position: absolute; inset: 0 auto 0 0; width: 13px; display: flex; align-items: center; justify-content: center; border-radius: 3px 0 0 3px; color: #0b1020; font-weight: 800; }
-.preset-preview .tl.team-A::before { content: 'A'; background: var(--team-a); }
-.preset-preview .tl.team-B::before { content: 'B'; background: var(--team-b); }
-.preset-preview .tl.pause::after { content: attr(data-short); }
+.preset-preview .tl.team-A, .preset-preview .tl.team-B { padding-left: 16px; }
+.preset-preview .tl.team-A::before, .preset-preview .tl.team-B::before { position: absolute; inset: 0 auto 0 0; width: 13px; display: flex; align-items: center; justify-content: center; border-radius: 3px 0 0 3px; color: var(--on-primary); font-weight: 800; }
+.preset-preview .tl.team-A::before { content: 'A' / ''; background: var(--team-a); }
+.preset-preview .tl.team-B::before { content: 'B' / ''; background: var(--team-b); }
+.preset-preview .tl.pause::after { content: attr(data-short) / ''; }
 @media (max-width: 52rem) { .launcher-grid:not([hidden]) { grid-template-columns: minmax(0, 1fr); } .preset-preview { position: static; } }
 .ai-panel .ok { color: var(--success); font-weight: 600; }
 .ai-panel .hint { font-size: var(--fs-md); }
