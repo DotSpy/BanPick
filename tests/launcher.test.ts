@@ -57,7 +57,7 @@ describe('launcher', () => {
 
     pickCard(root, 'two');
 
-    expect([root.querySelector('.preset-preview h3')!.textContent, root.querySelector('.preview-steps li')!.textContent]).toEqual(['Second', 'Team B bans maps']);
+    expect([root.querySelector('.preset-preview h3')!.textContent, root.querySelector('.preset-preview .timeline li')!.getAttribute('title')]).toEqual(['Second', '1. Team B ban maps']);
   });
 
   it('puts each preset card under its labelled group', () => {
@@ -232,15 +232,41 @@ describe('launcher, recently used', () => {
   });
 });
 
-describe('launcher preview of a pause step', () => {
-  it('marks the pause line as a pause, not a team', () => {
+describe('launcher preview strip', () => {
+  const preview = (preset: ReturnType<typeof makePreset>) => {
     const root = document.createElement('div');
-    const preset = makePreset([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps')]);
     mountLauncher(root, { groups: [{ label: 'All', presets: [{ id: 'p', tag: 'Generic', preset }] }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: localStorage, open: () => {} });
+    return root.querySelector<HTMLElement>('.preset-preview')!;
+  };
+  const chips = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.timeline li')];
 
-    const line = root.querySelectorAll('.preview-steps li')[1];
+  it('shows the pause as a pause chip', () => {
+    const el = preview(makePreset([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps')]));
 
-    expect([line.className, line.textContent]).toEqual(['pause', 'Pause until both ready']);
+    expect([chips(el).map((c) => c.className.split(' ').slice(0, 2).join(' ')), chips(el)[1].dataset.short]).toEqual([['tl team-A', 'tl pause', 'tl team-B'], 'ready']);
+  });
+
+  it('shows the whole order as chips under a Draft order label, with no fold', () => {
+    const el = preview(makePreset([step('A', 'ban', 'maps', { count: 2 }), step('B', 'pick', 'maps')]));
+
+    expect([el.querySelector('.draft-order-label')?.textContent, chips(el).length, !!el.querySelector('details'), !!el.querySelector('.preview-steps')]).toEqual(['Draft order', 3, false, false]);
+  });
+
+  it('announces the picked preset, not its whole draft order', () => {
+    const root = document.createElement('div');
+    const presets = [{ id: 'p', tag: 'Generic', preset: makePreset([step('A', 'ban', 'maps')]) }, { id: 'q', tag: 'Generic', preset: { ...makePreset([step('B', 'pick', 'maps')]), name: 'Other' } }];
+    mountLauncher(root, { groups: [{ label: 'All', presets }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: localStorage, open: () => {} });
+    const live = root.querySelector('[aria-live=polite]')!;
+
+    pickCard(root, 'q');
+
+    expect([root.querySelector('[aria-live=polite]') === live, live.querySelector('h3')?.textContent, !!live.querySelector('.timeline'), !!root.querySelector('.preset-preview .timeline')]).toEqual([true, 'Other', false, true]);
+  });
+
+  it('shows pauses between steps in the strip', () => {
+    const el = preview(makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps')], { pauses: { between: true } }));
+
+    expect(el.querySelectorAll('.timeline li.pause')).toHaveLength(1);
   });
 });
 

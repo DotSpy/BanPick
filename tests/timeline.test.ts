@@ -42,6 +42,12 @@ describe('timeline preview (no draft state)', () => {
     expect(chips(el).map((c) => c.textContent)).toEqual([expect.stringContaining('Pause 20s'), expect.stringContaining('BAN')]);
   });
 
+  it('gives a pause chip a short label', () => {
+    const el = timeline(makePreset([step('A', 'ban', 'maps', { pause: 'ready' }), step('B', 'ban', 'maps', { pause: 20 })]));
+
+    expect([...el.querySelectorAll<HTMLElement>('.pause')].map((c) => c.dataset.short)).toEqual(['ready', '20s']);
+  });
+
   it('describes a ready pause as waiting for captains', () => {
     const el = timeline(makePreset([step('A', 'ban', 'maps', { pause: 'ready' })]));
 
