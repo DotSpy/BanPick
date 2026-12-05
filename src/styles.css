@@ -456,6 +456,7 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
 .tl.current { opacity: 1; box-shadow: 0 0 0 3px var(--focus); font-weight: 700; }
 .tl.pause { border: 2px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
 .tl.pause.done { opacity: 0.6; }
+.tl.pause.skipped { border-style: dashed; color: var(--muted); opacity: 0.6; }
 /* Phones: the order is one swipeable row; the room view keeps the active chip in view */
 @media (max-width: 40rem) {
   .timeline { display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 5px; margin-inline: -5px; }
@@ -492,8 +493,8 @@ button.commit:hover:not(:disabled) { background: var(--commit-hover); border-col
 /* Side sections on side-restricted steps: the other side's tiles are shown greyed for the whole picture */
 .items-heading { margin: var(--s-3) 0 var(--s-1); font-size: var(--fs-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .items-heading.current { color: var(--text); }
-.items button.off-side { color: var(--muted); cursor: not-allowed; }
-.items button.off-side .icon-img, .items button.off-side .icon-fallback { opacity: 0.5; filter: grayscale(1); }
+.items button.off-side, .items.paused button { color: var(--muted); cursor: not-allowed; }
+.items button.off-side .icon-img, .items button.off-side .icon-fallback, .items.paused .icon-img, .items.paused .icon-fallback { opacity: 0.5; filter: grayscale(1); }
 .items button:has(.pick-badges) { position: relative; }
 .pick-badges { position: absolute; top: 2px; left: 2px; z-index: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; }
 .pick-badge { padding: 0 3px; border: 1px solid currentColor; border-radius: 3px; background: var(--surface); font-size: 0.6rem; font-weight: 700; line-height: 1.4; letter-spacing: 0.03em; white-space: nowrap; }

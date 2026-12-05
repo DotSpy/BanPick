@@ -306,12 +306,15 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     if (room.notice) body.push(h('p', { className: 'notice', textContent: room.notice }));
 
     if (s.phase === 'drafting' && turn) {
-      const status = s.pausing ? 'Paused' : s.confirm ? 'Waiting for both captains to confirm' : `${s.teams[turn.team].name} ${describeTurn(turn)}`;
+      const paused = s.pausing || !!s.confirm;
+      const status = s.pausing ? 'Pause · next turn in'
+        : s.confirm ? `Pause · both captains confirm to ${s.history.length ? 'continue' : 'start'}`
+        : `${s.teams[turn.team].name} ${describeTurn(turn)}`;
       timerEl = h('span', { className: 'timer' });
       showTimer();
       const mode = s.pausing ? 'paused' : s.confirm ? 'confirming' : myTurn ? 'mine' : 'waiting';
       const turnEl = h('p', { className: `turn ${mode} ${turn.action}` }, h('span', { role: 'status', textContent: status }), secondsLeft(s, now()) === null ? '' : ' ', timerEl);
-      turnEl.dataset.step = String(s.turnIndex + 1);
+      if (!paused) turnEl.dataset.step = String(s.turnIndex + 1);
       body.push(turnEl);
       if (viewer && !myTurn && !s.confirm && !s.pausing) body.push(h('p', { className: 'hint', textContent: `Waiting for ${s.teams[turn.team].name}…` }));
       if (s.confirm && viewer) {
@@ -341,7 +344,7 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
           return tile;
         });
         if (turn.random && !offSide) tiles.push(randomTile(!!(sel?.team === viewer && sel?.random), !myTurn || availableList(s, turn).length === 0, () => void room.random()));
-        return h('div', { className: size <= FEW_OPTIONS ? 'items few' : 'items' }, ...tiles);
+        return h('div', { className: `items${size <= FEW_OPTIONS ? ' few' : ''}${paused ? ' paused' : ''}` }, ...tiles);
       };
       let matched = 0;
       if (sections) {
