@@ -281,8 +281,19 @@ ol, ul { margin: var(--s-2) 0; padding-left: 0; list-style: none; }
 .draft-details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .recent { margin-bottom: var(--s-4); }
 .recent h3 { margin: 0 0 var(--s-2); font-size: var(--fs-sm); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-#app button.recent-chip { margin: 0 var(--s-2) 0 0; min-height: 36px; padding: var(--s-1) var(--s-3); background: var(--surface-2); color: var(--text); border-color: var(--line); }
-#app button.recent-chip:hover:not(:disabled) { background: var(--info-bg); border-color: var(--primary); color: var(--text); }
+.recent-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.recent-row { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto; align-items: center; gap: var(--s-1) var(--s-3); padding: var(--s-1) var(--s-2) var(--s-1) var(--s-3); }
+.recent-row + .recent-row { border-top: 1px solid var(--line); }
+.recent-open { font-weight: 600; color: var(--text); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-open:hover, .recent-open:focus-visible { color: var(--primary); text-decoration: underline; }
+.recent-meta { color: var(--muted); font-size: var(--fs-sm); }
+#app button.recent-start { margin: 0; min-height: 36px; padding: var(--s-1) var(--s-3); }
+#app button.recent-more { margin: var(--s-1) 0 0; min-height: 32px; padding: var(--s-1) var(--s-2); font-size: var(--fs-sm); color: var(--muted); }
+@media (max-width: 40rem) {
+  .recent-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .recent-meta { grid-row: 2; }
+  #app button.recent-start { grid-row: 1 / span 2; grid-column: 2; }
+}
 .preset-preview { border: 1px solid var(--line); padding: clamp(1rem, 2vw, 1.5rem); box-shadow: var(--shadow); border-radius: var(--radius); background: var(--surface-2); position: sticky; top: var(--s-4); }
 .preset-preview h3 { margin: 0; }
 .preview-totals { font-size: var(--fs-sm); }
@@ -625,6 +636,7 @@ ol.steps > li.settle { animation: settle 0.3s ease-out; }
 #app > div.lobby { display: grid; gap: var(--s-3); }
 .lobby .room-head h2 { margin: 0 0 var(--s-1); }
 .preset-summary { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
+.preset-links { margin: 0 0 var(--s-2); color: var(--muted); font-size: var(--fs-sm); }
 .room-state { margin: var(--s-2) 0 0; font-weight: 600; }
 .room-head .hint { margin: 0; }
 .share { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2); }

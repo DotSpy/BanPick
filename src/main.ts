@@ -8,13 +8,14 @@ import { themeToggle } from './theme';
 import { widthControl } from './width';
 import { settingsMenu } from './settings';
 import { installIconPreview } from './preview';
-import { currentUid, db } from './firebase';
+import { authChecked, currentUid, db } from './firebase';
 import { firestorePresetStore } from './persist/firestore';
 import { loadPreset, savePreset } from './persist/presets';
 import { Room } from './room/room';
 import { firestoreDraftStore } from './room/firestore';
 import { mountRoom } from './room/view';
-import { parseRoute, roomLink } from './route';
+import { trackRoom } from './recent';
+import { parseRoute, presetHash, roomHash } from './route';
 import { builtinPresets, presetGroups } from './builtins';
 import type { Preset } from './model';
 
@@ -38,8 +39,9 @@ async function openRoom(roomId: string, presetRef: string) {
   if (typeof preset === 'string') return show(preset);
   const room = new Room({ store: firestoreDraftStore(db), roomId, preset, uid: await currentUid(), now: Date.now });
   await room.open();
+  trackRoom(room, { roomId, presetRef, name: preset.name });
   document.title = `${preset.name} \u00b7 BanPick`;
-  mountRoom(root, room);
+  mountRoom(root, room, Date.now, location.href, { name: preset.name, edit: base() + presetHash(presetRef), again: base() + roomHash(shortId(), presetRef) });
 }
 
 async function openBuilder(code: string) {
@@ -52,10 +54,10 @@ async function openBuilder(code: string) {
 async function openSavedPreset(presetId: string) {
   const preset = await resolvePreset(presetId);
   if (typeof preset === 'string') return show(preset);
-  mountEditor(preset, presetId);
+  mountEditor(preset, presetId, true);
 }
 
-function mountEditor(linked: Preset | undefined, savedId: string | null) {
+function mountEditor(linked: Preset | undefined, savedId: string | null, inBuilder = false) {
   const initial = linked ?? newPreset();
   const launcherEl = h('div');
   const builderEl = h('div');
@@ -65,14 +67,19 @@ function mountEditor(linked: Preset | undefined, savedId: string | null) {
     ? async (p: Preset): Promise<SaveResult> => {
         const session = { uid: await currentUid(), now: Date.now, newId: shortId };
         const r = await savePreset(firestorePresetStore(firestore, currentUid), session, p);
-        return r.ok ? { ok: true, links: [roomLink(base(), shortId(), r.value)], presetId: r.value } : { ok: false, error: r.error };
+        return r.ok ? { ok: true, presetId: r.value } : { ok: false, error: r.error };
       }
     : undefined;
   const builder = mountBuilder(builderEl, initial, onSave, savedId, {
     changed: (p) => { launcher.builderChanged(p); },
     saved: (p, id) => { launcher.builderSaved(p, id); },
+    // Leave #preset/<id> in history so Back (or the history list) returns to this preset
+    start: (id) => {
+      history.replaceState(null, '', presetHash(id));
+      location.assign(base() + roomHash(shortId(), id));
+    },
   });
-  const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined,
+  const launcher = mountLauncher(launcherEl, { groups: presetGroups, base: base(), newId: shortId, onEditCopy: builder.set, builder: builderEl, linked: linked ? { preset: linked, ref: savedId } : undefined, startInBuilder: inBuilder,
     saveLinked: firestore ? async (p) => {
       const result = await savePreset(firestorePresetStore(firestore, currentUid), { uid: await currentUid(), now: Date.now, newId: shortId }, p);
       if (!result.ok) throw new Error(result.error);
@@ -84,9 +91,9 @@ const base = () => location.origin + location.pathname;
 
 const route = parseRoute(location.hash);
 window.addEventListener('hashchange', () => location.reload());
-const start =
+const start = authChecked.then(() =>
   route.kind === 'room' ? openRoom(route.roomId, route.presetRef)
   : route.kind === 'preset' ? openSavedPreset(route.presetId)
   : route.kind === 'builder' ? openBuilder(route.code)
-  : Promise.resolve(show(route.reason));
+  : show(route.reason));
 start.catch((e) => show(String(e)));

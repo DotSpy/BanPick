@@ -50,11 +50,11 @@ async function openWith(page: Page, preset: Preset) {
   await expect(stepRows(page)).toHaveCount(preset.steps.length);
 }
 
-async function save(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved. Share these links:' })).toBeVisible();
-  const link = await page.getByRole('textbox', { name: 'Room link link' }).inputValue();
-  return link.split('/').pop()!;
+/** Presses Start draft and returns the saved preset id from the room address it lands on. */
+async function start(page: Page): Promise<string> {
+  await page.getByRole('button', { name: 'Start draft', exact: true }).click();
+  await expect(page).toHaveURL(/#room\/[^/]+\/[^/]+$/);
+  return new URL(page.url()).hash.split('/').pop()!;
 }
 
 const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
@@ -75,7 +75,7 @@ async function addItems(page: Page, pool: string, names: string[]) {
   await page.getByRole('button', { name: 'Add items' }).click();
 }
 
-test('create a preset from scratch and save it', async ({ page }) => {
+test('create a preset from scratch, start a draft, and come back to it with Back', async ({ page }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Scratch preset');
   await page.getByRole('button', { name: 'Add pool' }).click();
@@ -93,16 +93,23 @@ test('create a preset from scratch and save it', async ({ page }) => {
   await page.getByRole('button', { name: 'Edit step 3' }).click();
   await page.getByRole('combobox', { name: 'Step 3 pool' }).selectOption('pool-2');
   await expect(summaries(page).nth(2)).toHaveText('#3 · Team A · ban 1 from pool-2');
-  await expect(bar(page)).toHaveText('Unsaved changes');
 
-  const presetId = await save(page);
-  await expect(bar(page)).toHaveText('Saved just now');
-  await expect(page.getByRole('textbox', { name: 'Room link link' })).toBeVisible();
+  const presetId = await start(page);
+  await expect(page).toHaveTitle('Scratch preset · BanPick');
 
-  const popup = page.waitForEvent('popup');
-  await page.getByRole('button', { name: 'Create room' }).click();
-  const room = await popup;
-  await expect(room).toHaveURL(new RegExp(`#room/[^/]+/${presetId}$`));
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`#preset/${presetId}$`));
+  await expect(page.locator('.preset-preview h3')).toHaveText('Scratch preset');
+});
+
+test('one click on Start draft right after typing a name starts the draft with that name', async ({ page }) => {
+  await openWith(page, heroes(3));
+  await nameBox(page).fill('Typed then clicked');
+
+  await page.getByRole('button', { name: 'Start draft', exact: true }).click();
+
+  await expect(page).toHaveURL(/#room\/[^/]+\/[^/]+$/);
+  await expect(page).toHaveTitle('Typed then clicked · BanPick');
 });
 
 test('every step field takes focus and typed input', async ({ page }) => {
@@ -199,13 +206,13 @@ test('a step that needs more items than its pool warns', async ({ page }) => {
   await expect(note).toHaveText('Pool "heroes" has 3 items, but the steps up to here need 10.');
 });
 
-test('invalid preset disables Save with the reason', async ({ page }) => {
+test('invalid preset disables Start draft with the reason', async ({ page }) => {
   await openWith(page, heroes(3));
-  const saveButton = page.getByRole('button', { name: 'Save', exact: true });
+  const saveButton = page.getByRole('button', { name: 'Start draft', exact: true });
   await expect(saveButton).toBeEnabled();
 
   await commit(page, 'Preset name', ' ');
-  await expect(bar(page)).toHaveText('Enter a preset name to save');
+  await expect(bar(page)).toHaveText('Enter a preset name to start');
   await expect(saveButton).toBeDisabled();
   await commit(page, 'Preset name', 'Named again');
   await expect(saveButton).toBeEnabled();
@@ -214,7 +221,7 @@ test('invalid preset disables Save with the reason', async ({ page }) => {
   await page.getByRole('combobox', { name: 'Step 1 action' }).selectOption('choose');
   await expect(errors(page).first()).toBeVisible();
   const count = await errors(page).count();
-  await expect(bar(page)).toHaveText(`Fix ${count} error${count === 1 ? '' : 's'} to save`);
+  await expect(bar(page)).toHaveText(`Fix ${count} error${count === 1 ? '' : 's'} to start`);
   await expect(saveButton).toBeDisabled();
   await expect(errors(page).filter({ hasText: /^steps\[0\]\.action: "choose" needs tagging/ })).toHaveCount(1);
 });
@@ -338,51 +345,25 @@ test('raw JSON: invalid keeps the form, valid replaces it; Copy JSON', async ({ 
   expect(copied).toMatchObject({ name: 'Replaced', steps: [{ team: 'A', action: 'pick' }, { team: 'B', action: 'pick' }] });
 });
 
-test('Reset', async ({ page }) => {
-  await openBuilder(page);
-  await commit(page, 'Preset name', 'Kept name');
-  await save(page);
-  await commit(page, 'Preset name', 'Scribble');
-  await expect(bar(page)).toHaveText('Unsaved changes');
-  await page.getByRole('button', { name: 'Reset', exact: true }).click();
-  await expect(nameBox(page)).toHaveValue('Kept name');
-  await expect(page.getByRole('button', { name: 'Reset', exact: true })).toBeDisabled();
-});
-
-test('copy preset link: short while saved, long after an edit; both open the preset elsewhere', async ({ page, player }) => {
+test('the preset address left by Start draft opens the preset in another browser', async ({ page, player }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Shared preset');
-  const presetId = await save(page);
+  const presetId = await start(page);
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`#preset/${presetId}$`));
 
-  await page.getByRole('button', { name: 'Copy preset link' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Preset link copied.' })).toBeVisible();
-  const short = await clipboard(page);
-  expect(short.endsWith(`#preset/${presetId}`)).toBe(true);
-
-  await commit(page, 'Preset name', 'Shared preset edited');
-  await expect(bar(page)).toHaveText('Unsaved changes');
-  await page.getByRole('button', { name: 'Copy preset link' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'save first for a short link' })).toBeVisible();
-  const long = await clipboard(page);
-  expect(new URL(long).hash).toMatch(/^#[A-Za-z0-9_-]+$/);
-  expect(long).not.toContain('preset/');
-
-  for (const [url, name] of [[short, 'Shared preset'], [long, 'Shared preset edited']]) {
-    const other = await player();
-    await other.goto(url);
-    await expect(other.locator('.preset-preview h3')).toHaveText(name);
-    await other.getByRole('button', { name: 'Edit copy' }).click();
-    await expect(nameBox(other)).toHaveValue(name);
-  }
+  const other = await player();
+  await other.goto(page.url());
+  await expect(other.getByRole('tab', { name: 'Preset builder' })).toHaveAttribute('aria-selected', 'true');
+  await expect(nameBox(other)).toHaveValue('Shared preset');
 });
 
 test('Quick Start launches the edited shared copy without changing the original', async ({ page, player }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Original shared preset');
-  const original = await save(page);
+  const original = await start(page);
   const other = await player();
   await other.goto(`/#preset/${original}`);
-  await other.getByRole('button', { name: 'Edit copy' }).click();
   await commit(other, 'Preset name', 'Edited shared preset');
   await other.getByRole('tab', { name: 'Quick Start' }).click();
   await expect(other.locator('.preset-preview h3')).toHaveText('Edited shared preset');
@@ -391,26 +372,25 @@ test('Quick Start launches the edited shared copy without changing the original'
   expect(new URL(other.url()).hash.split('/').at(-1)).not.toBe(original);
   await expect(other).toHaveTitle('Edited shared preset · BanPick');
   await page.goto(`/#preset/${original}`);
-  await expect(page.locator('.preset-preview h3')).toHaveText('Original shared preset');
+  await expect(nameBox(page)).toHaveValue('Original shared preset');
 });
 
 test('another browser can edit a saved preset only as a copy', async ({ page, player }) => {
   await openBuilder(page);
   await commit(page, 'Preset name', 'Owner preset');
-  const presetId = await save(page);
+  const presetId = await start(page);
   const url = `/#preset/${presetId}`;
 
   const other = await player();
   await other.goto(url);
-  await other.getByRole('button', { name: 'Edit copy' }).click();
   await expect(nameBox(other)).toHaveValue('Owner preset');
   await commit(other, 'Preset name', 'Copy by someone else');
-  const copyId = await save(other);
+  const copyId = await start(other);
   expect(copyId).not.toBe(presetId);
 
   const again = await page.context().newPage();
   await again.goto(url);
-  await expect(again.locator('.preset-preview h3')).toHaveText('Owner preset');
+  await expect(nameBox(again)).toHaveValue('Owner preset');
 });
 
 test('the builder fits a 390px phone', async ({ page }) => {
@@ -443,17 +423,6 @@ test('the builder fits a 390px phone', async ({ page }) => {
   });
   expect(row).toBeLessThan(16);
 
-  await page.keyboard.press('Escape');
-  await save(page);
-  await expect(page.getByRole('button', { name: 'Create room' })).toBeVisible();
-  const after = await page.evaluate(() => ({
-    pageWidth: document.documentElement.scrollWidth,
-    tallest: Math.max(...[...document.querySelectorAll('.bar-actions button')].map((b) => Math.round(b.getBoundingClientRect().height))),
-    bar: document.querySelector('.builder-bar')!.getBoundingClientRect().height,
-  }));
-  expect(after.pageWidth).toBeLessThanOrEqual(390);
-  expect(after.tallest).toBeLessThan(50);
-  expect(after.bar).toBeLessThan(160);
 });
 
 test('a long pool id wraps instead of widening a 390px phone', async ({ page }) => {

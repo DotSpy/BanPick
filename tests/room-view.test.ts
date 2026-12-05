@@ -647,3 +647,49 @@ describe('sides panel', () => {
     expect(root.querySelector('.coin.spin')).toBeNull();
   });
 });
+
+describe('preset links', () => {
+  const open = async (presetLinks?: Parameters<typeof mountRoom>[4]) => {
+    const { store } = memoryDraftStore();
+    const preset = makePreset([step('A', 'ban', 'maps'), step('B', 'pick', 'maps')]);
+    const room = new Room({ store, roomId: 'r', preset, uid: 'ua', now: () => 1000 });
+    const other = new Room({ store, roomId: 'r', preset, uid: 'ub', now: () => 1000 });
+    await seatRooms(room, other);
+    const root = document.createElement('div');
+    mountRoom(root, room, () => 1000, 'http://h/#room/r/p1', presetLinks);
+    return { room, other, root };
+  };
+  const line = (root: HTMLElement) => ({
+    text: root.querySelector('.preset-links')?.textContent ?? null,
+    links: [...root.querySelectorAll('.preset-links a')].map((a) => [a.textContent, a.getAttribute('href')]),
+  });
+  const links = { name: 'My 2v2', edit: 'http://h/#preset/p1', again: 'http://h/#room/n/p1' };
+
+  it('links back to the preset the room was made from, and to a new room with it', async () => {
+    const { root } = await open(links);
+
+    expect(line(root)).toEqual({
+      text: 'Preset: My 2v2 · Edit preset · New room with this preset',
+      links: [['Edit preset', 'http://h/#preset/p1'], ['New room with this preset', 'http://h/#room/n/p1']],
+    });
+  });
+
+  it('hides the line while picking, so phones keep their room for the tiles, and shows it again when the draft is over', async () => {
+    const { room, other, root } = await open(links);
+    await room.setReady(true);
+    await other.setReady(true);
+    const drafting = [root.querySelector('.room-line') !== null, (root.querySelector('.preset-links') as HTMLElement).hidden];
+
+    const [a, b] = room.role === 'A' ? [room, other] : [other, room];
+    await a.act('map-1');
+    await b.act('map-2');
+
+    expect([drafting, (root.querySelector('.preset-links') as HTMLElement).hidden]).toEqual([[true, true], false]);
+  });
+
+  it('shows no line without preset links', async () => {
+    const { root } = await open();
+
+    expect(root.querySelector('.preset-links')).toBeNull();
+  });
+});

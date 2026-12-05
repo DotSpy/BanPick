@@ -174,7 +174,14 @@ function nameForm(room: RoomPort) {
 }
 
 /** Renders the draft room and keeps it live. Returns a dispose function. */
-export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number = Date.now, link: string = location.href): () => void {
+/** Where the room's preset lives: `edit` opens it, `again` is a new room with it. */
+export interface PresetLinks {
+  name: string;
+  edit: string;
+  again: string;
+}
+
+export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number = Date.now, link: string = location.href, presetLinks?: PresetLinks): () => void {
   // The order strip stays the same element across updates, so on phones its sideways scroll survives them; only its chips are replaced.
   const order = h('ol', { className: 'timeline', ariaLabel: 'Pick and ban order', hidden: true });
   const rest = h('div');
@@ -184,7 +191,12 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
   const head = h('div', { className: 'room-head' });
   const seats = h('div', { className: 'seats' });
   const flip = flipPanel(room, now);
-  const lobby = h('div', { className: 'lobby' }, head, share, nameBox.el, seats, flip.el);
+  const presetLine = presetLinks
+    ? h('p', { className: 'preset-links' }, `Preset: ${presetLinks.name} · `,
+      h('a', { href: presetLinks.edit, textContent: 'Edit preset' }), ' · ',
+      h('a', { href: presetLinks.again, textContent: 'New room with this preset' }))
+    : '';
+  const lobby = h('div', { className: 'lobby' }, head, presetLine, share, nameBox.el, seats, flip.el);
   root.replaceChildren(lobby, content);
 
   let watching = false;
@@ -263,6 +275,8 @@ export function mountRoom(root: HTMLElement, room: RoomPort, now: () => number =
     nameBox.sync(inLobby && (choosing || room.isCaptain), choosing, captainsOf(s).length >= 2);
     watchButton.hidden = !choosing;
     share.hidden = !inLobby;
+    // Hidden while picking: on phones the tiles need the room, and the header already names the preset
+    if (presetLine) presetLine.hidden = !inLobby && !!turn;
     const ready = TEAMS.filter((t) => s.teams[t].ready).length;
     const steps = stepLines(s.preset).map((l, i) => `${i + 1}. ${l.text}`).join('\n');
     if (inLobby) {

@@ -3,7 +3,7 @@ import { btn, h } from './dom';
 import { glyph } from './glyph';
 import type { Preset } from './model';
 import { splitName, stepLines, summary, timerSummary, totals } from './preset-info';
-import { loadRecent, rememberRecent } from './recent';
+import { loadDrafts, type RecentDraft } from './recent';
 import { roomLink } from './route';
 
 export interface PresetEntry {
@@ -26,9 +26,12 @@ export interface LauncherDeps {
   /** The builder, shown in its own tab; copying a preset into it switches to that tab. */
   builder: HTMLElement;
   storage?: Pick<Storage, 'getItem' | 'setItem'>;
+  now?: () => number;
   /** Opens a room link; defaults to navigating this tab to it. */
   open?: (url: string) => void;
   linked?: { preset: Preset; ref: string | null };
+  /** Opens on the Preset builder tab, as for a preset's own address. */
+  startInBuilder?: boolean;
   saveLinked?: (p: Preset) => Promise<string>;
 }
 
@@ -38,7 +41,9 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   const linked = d.linked;
   const linkedEntry = linked ? { id: 'linked-preset', preset: linked.preset, tag: 'Shared' } : undefined;
   if (linkedEntry) entries.unshift(linkedEntry);
-  let selected = linkedEntry ?? entries.find((e) => e.id === loadRecent(d.storage)[0]) ?? entries[0];
+  const now = d.now ?? Date.now;
+  const drafts = loadDrafts(d.storage, now());
+  let selected = linkedEntry ?? entries.find((e) => `builtin-${e.id}` === drafts[0]?.presetRef) ?? entries[0];
   let creating = false;
   // Cache references by content, not just by card: an edited copy must never reuse the original ID.
   const linkedRefs = new Map<string, string>();
@@ -73,15 +78,39 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       preview.scrollIntoView?.({ block: 'start' });
     }
   };
-  const renderRecent = (ids: string[]) => {
-    const shown = ids.map((id) => entries.find((e) => e.id === id)).filter((e): e is PresetEntry => !!e);
-    recent.hidden = shown.length === 0;
-    recent.replaceChildren(
-      h('h3', { textContent: 'Recently used' }),
-      ...shown.map((e) => btn(splitName(e.preset.name).title, () => choose(e.id, true), { className: 'recent-chip', title: e.preset.name })),
-    );
+  const when = (at: number) => {
+    const day = (t: number) => new Date(t).setHours(0, 0, 0, 0);
+    const days = Math.round((day(now()) - day(at)) / 86_400_000);
+    if (days === 0) return `Today ${new Date(at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    return days === 1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
-  const used = (id: string) => renderRecent(rememberRecent(id, d.storage));
+  // One row per preset: the latest room it was used in, and how many rooms used it
+  const byPreset = new Map<string, RecentDraft[]>();
+  for (const r of drafts) byPreset.set(r.presetRef, [...(byPreset.get(r.presetRef) ?? []), r]);
+  const used = [...byPreset.values()];
+  const presetRow = ([latest, ...older]: RecentDraft[]) => {
+    const { title } = splitName(latest.name);
+    const date = when(latest.at);
+    const meta = [older.length && `${older.length + 1} drafts`, latest.side && `Team ${latest.side}`, older.length ? `last ${date.toLowerCase()}` : date].filter(Boolean).join(' · ');
+    return h('li', { className: 'recent-row' },
+      h('a', { className: 'recent-open', href: roomLink(d.base, latest.roomId, latest.presetRef).url, title: `Open the latest room of ${latest.name}`, textContent: title }),
+      h('span', { className: 'recent-meta', textContent: meta }),
+      h('button', { type: 'button', className: 'ghost recent-start', ariaLabel: `Start a new draft with ${latest.name}`, textContent: 'Start', onclick: () => open(roomLink(d.base, d.newId(), latest.presetRef).url) }));
+  };
+  const SHOWN = 3;
+  const rows = used.map(presetRow);
+  const rest = rows.slice(SHOWN);
+  const showRest = (show: boolean) => rest.forEach((r) => { r.hidden = !show; });
+  showRest(false);
+  const more = rest.length
+    ? btn(`Show all (${used.length})`, () => {
+      const show = rest[0].hidden !== false;
+      showRest(show);
+      more!.textContent = show ? 'Show less' : `Show all (${used.length})`;
+    }, { className: 'ghost recent-more' })
+    : null;
+  recent.hidden = used.length === 0;
+  recent.replaceChildren(h('h3', { textContent: 'Recently used' }), h('ul', { className: 'recent-list' }, ...rows), ...(more ? [more] : []));
 
   const cardBody = (e: PresetEntry) => {
     const { title, meta } = splitName(e.preset.name);
@@ -126,7 +155,6 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
     status.textContent = 'Creating room…';
     try {
       const ref = entry === linkedEntry ? await linkedRef(entry.preset) : `builtin-${entry.id}`;
-      if (entry !== linkedEntry) used(entry.id);
       open(roomLink(d.base, d.newId(), ref).url);
       status.textContent = '';
     } catch (error) {
@@ -143,7 +171,6 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
       }
       showBuilder();
     } else {
-      used(selected.id);
       edit(structuredClone(selected.preset));
     }
   };
@@ -159,12 +186,12 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   d.builder.setAttribute('role', 'tabpanel');
   const t = tabs([['Quick Start', presets], ['Preset builder', d.builder], ['Build with AI', ai, glyph('sparkle')]]);
   showBuilder = () => t.select(1);
+  if (d.startInBuilder) showBuilder();
   root.replaceChildren(
     h('h2', { textContent: 'Start a draft' }),
     h('p', { className: 'hint onboarding', textContent: 'Pick a preset, create a room, share the link with the other team.' }),
     t.el,
   );
-  renderRecent(loadRecent(d.storage));
   choose(selected.id);
   return {
     // Only edits to the shared copy update its card; built-in and AI copies stay independent.
