@@ -52,16 +52,21 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
   let editingLinked = !!linkedEntry;
   const status = h('p', { role: 'status', className: 'launch-status' });
   const inputs = new Map<string, HTMLInputElement>();
-  const preview = h('aside', { className: 'preset-preview', ariaLive: 'polite' });
+  const announced = h('div', { ariaLive: 'polite' });
+  const details = h('div');
+  const preview = h('aside', { className: 'preset-preview' }, announced, details);
   const recent = h('div', { className: 'recent' });
 
   const renderPreview = () => {
     const { title, meta } = splitName(selected.preset.name);
     const t = totals(selected.preset);
-    preview.replaceChildren(
+    announced.replaceChildren(
       h('h3', { textContent: title }),
       h('p', { className: 'hint', textContent: [meta, selected.tag].filter(Boolean).join(' \u00b7 ') }),
       h('p', { className: 'preview-totals', textContent: `Team A: ${t.A.ban} bans, ${t.A.pick} picks \u00b7 Team B: ${t.B.ban} bans, ${t.B.pick} picks \u00b7 ${timerSummary(selected.preset)}` }),
+    );
+    // Outside the live summary so picking a preset does not read out every chip
+    details.replaceChildren(
       h('div', { className: 'launcher-actions' },
         h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
         h('button', { type: 'button', className: 'primary-action', disabled: creating, onclick: () => void createRoom() }, glyph('play'), 'Start draft')),

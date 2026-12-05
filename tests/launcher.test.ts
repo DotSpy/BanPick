@@ -252,6 +252,17 @@ describe('launcher preview strip', () => {
     expect([el.querySelector('.draft-order-label')?.textContent, chips(el).length, !!el.querySelector('details'), !!el.querySelector('.preview-steps')]).toEqual(['Draft order', 3, false, false]);
   });
 
+  it('announces the picked preset, not its whole draft order', () => {
+    const root = document.createElement('div');
+    const presets = [{ id: 'p', tag: 'Generic', preset: makePreset([step('A', 'ban', 'maps')]) }, { id: 'q', tag: 'Generic', preset: { ...makePreset([step('B', 'pick', 'maps')]), name: 'Other' } }];
+    mountLauncher(root, { groups: [{ label: 'All', presets }], base: 'http://h/', newId: () => 'r', onEditCopy: () => {}, builder: document.createElement('div'), storage: localStorage, open: () => {} });
+    const live = root.querySelector('[aria-live=polite]')!;
+
+    pickCard(root, 'q');
+
+    expect([root.querySelector('[aria-live=polite]') === live, live.querySelector('h3')?.textContent, !!live.querySelector('.timeline'), !!root.querySelector('.preset-preview .timeline')]).toEqual([true, 'Other', false, true]);
+  });
+
   it('shows pauses between steps in the strip', () => {
     const el = preview(makePreset([step('A', 'ban', 'maps'), step('B', 'ban', 'maps')], { pauses: { between: true } }));
 
