@@ -75,6 +75,8 @@ export interface Turn {
   target: string;
   timer: number;
   pause?: number | 'ready';
+  /** The pause step `pause` came from, when it came from one rather than this turn's own step. */
+  pauseStep?: number;
   restrict?: 'tag';
   blind?: boolean;
   reveal?: 'end' | number;

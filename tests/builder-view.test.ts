@@ -494,13 +494,13 @@ describe('pause steps in the builder', () => {
     expect([has(root, 'Step 1 timer in seconds (0 = until both confirm)'), root.querySelector('.step-edit')!.textContent]).toEqual([true, expect.not.stringContaining('Blind')]);
   });
 
-  it('the order lane has no chip for a pause step', () => {
+  it('a pause step adds no turn chip to the order lane', () => {
     const root = document.createElement('div');
     const p = newPreset();
     const pool = Object.keys(p.pools)[0];
     mountBuilder(root, { ...p, steps: [{ team: 'A', action: 'ban', pool, count: 1 }, { action: 'pause' }, { team: 'B', action: 'ban', pool, count: 1 }] });
 
-    const chips = root.querySelectorAll('.order .chip');
+    const chips = root.querySelectorAll('.order .chip:not(.pause)');
 
     expect([chips.length, chips[1].getAttribute('aria-label')]).toEqual([2, expect.stringMatching(/step 3$/)]);
   });

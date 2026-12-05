@@ -5,17 +5,17 @@ import { isPause, type Preset, type Step, type Turn } from './model';
  * its pause goes on the first turn of the next step, replacing that step's own pause.
  */
 export function expandSteps(steps: Step[]): Turn[] {
-  let pending: Turn['pause'];
+  let pending: { pause: NonNullable<Turn['pause']>; pauseStep: number } | undefined;
   return steps
     .flatMap((s, step) => {
       if (isPause(s)) {
-        pending = s.timer ?? 'ready';
+        pending = { pause: s.timer ?? 'ready', pauseStep: step };
         return [];
       }
       const target = s.action === 'choose' ? s.tag! : s.pool!;
-      const first = pending ?? s.pause;
+      const first = pending ?? { pause: s.pause };
       pending = undefined;
-      return Array.from({ length: s.count }, (_, n): Omit<Turn, 'index'> => ({ team: s.team, action: s.action, target, timer: s.timer ?? 0, pause: n === 0 ? first : s.pause, restrict: s.restrict, blind: s.blind, reveal: s.reveal, random: s.random, step }));
+      return Array.from({ length: s.count }, (_, n): Omit<Turn, 'index'> => ({ team: s.team, action: s.action, target, timer: s.timer ?? 0, ...(n === 0 ? first : { pause: s.pause }), restrict: s.restrict, blind: s.blind, reveal: s.reveal, random: s.random, step }));
     })
     .map((t, index) => ({ ...t, index }));
 }

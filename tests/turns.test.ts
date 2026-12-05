@@ -61,6 +61,12 @@ describe('pause steps', () => {
     expect(turns.map((t) => t.pause)).toEqual([30]);
   });
 
+  it('record which pause step the pause came from', () => {
+    const turns = expandSteps([step('A', 'ban', 'maps'), { action: 'pause' }, step('B', 'ban', 'maps', { pause: 5, count: 2 })]);
+
+    expect(turns.map((t) => t.pauseStep)).toEqual([undefined, 1, undefined]);
+  });
+
   it("override the next step's own pause", () => {
     const turns = expandSteps([{ action: 'pause' }, step('A', 'ban', 'maps', { pause: 5 })]);
 

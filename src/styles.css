@@ -582,6 +582,8 @@ ol.steps > li.pause .step-summary { color: var(--pause-text); font-style: italic
 #app .chip.ban i { color: var(--danger); }
 #app .chip.pick, #app .chip.choose { border: 1px solid var(--success); background: var(--success-bg); }
 #app .chip.pick i, #app .chip.choose i { color: var(--success); }
+#app .chip.pause { border: 1px solid var(--pause-line); background: var(--pause-bg); color: var(--pause-text); }
+#app .chip.pause .chip-pool { color: var(--pause-text); }
 .json-adv { margin-top: var(--s-4); }
 .json-adv summary, .quick-fill > summary { cursor: pointer; font-weight: 600; min-height: var(--tap); line-height: var(--tap); }
 .json-adv textarea.json { max-height: 24rem; }
