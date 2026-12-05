@@ -10,6 +10,7 @@ import { filterIds, filterRows, SEARCH_FROM, type FilterRow, type OptionFilter }
 import { flipPanel } from './flip-view';
 import { captainsOf, heldByFlip, nameOf as captainName } from '../captains';
 import { flipPending } from '../flip';
+import { glyph } from '../glyph';
 
 /** What the view needs from a room; `Room` satisfies it. */
 export interface RoomPort {
@@ -121,8 +122,10 @@ function seatCard(s: DraftState, t: Team, room: RoomPort) {
     ? [btn(seat.ready ? 'Not ready' : 'Ready', () => void room.setReady(!seat.ready), { className: `team-${t}`, disabled: !seat.ready && flipPending(s) }), ...leaveButton(s, room)]
     : [];
   return h('div', { className: `seat seat-card team-${t} ${kind}` },
-    h('h3', { textContent: `Team ${t}` }),
-    h('p', { className: 'seat-status', title: seat.owner ? seat.name : 'open', textContent: `${seat.owner ? seat.name : 'open'}${seat.ready ? ' \u00b7 ready' : ''}` }),
+    h('div', { className: 'seat-top' },
+      h('h3', { textContent: `Team ${t}` }),
+      ...(seat.owner ? [h('span', { className: seat.ready ? 'seat-badge ready-badge' : 'seat-badge' }, ...(seat.ready ? [glyph('check')] : []), seat.ready ? 'Ready' : 'Not ready')] : [])),
+    h('p', { className: 'seat-status', title: seat.owner ? seat.name : 'open', textContent: seat.owner ? seat.name : 'open' }),
     h('div', { className: 'actions' }, ...actions));
 }
 

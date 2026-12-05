@@ -43,10 +43,10 @@ test('Ready only after sides are settled; Not ready undoes', async ({ page, play
   await pickSide(alice, 'A');
   await ready(alice);
   await expect(readyCount(bob)).toHaveText('Waiting for captains · 1/2 ready');
-  await expect(seat(sam, 'A')).toContainText('Alice · ready');
+  await expect(seat(sam, 'A').locator('.seat-badge')).toHaveText('Ready');
   await button(alice, 'Not ready').click();
   await expect(readyCount(bob)).toHaveText('Waiting for captains · 0/2 ready');
-  await expect(seat(sam, 'A')).not.toContainText('ready');
+  await expect(seat(sam, 'A').locator('.seat-badge')).toHaveText('Not ready');
 
   await ready(alice);
   await ready(bob);
@@ -161,7 +161,7 @@ for (const readier of ['Alice', 'Bob'] as const) {
     const accepter = proposer === alice ? bob : alice;
     await pickSide(alice, 'A');
     await ready(readyPage);
-    await expect(seat(proposer, readier === 'Alice' ? 'A' : 'B')).toContainText(`${readier} · ready`);
+    await expect(seat(proposer, readier === 'Alice' ? 'A' : 'B').locator('.seat-badge')).toHaveText('Ready');
 
     await button(proposer, /Ask for a coin flip/).click();
     for (const p of [alice, bob]) {

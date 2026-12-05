@@ -225,6 +225,32 @@ describe('room view guidance', () => {
     expect(root.querySelectorAll('.seat.ready')).toHaveLength(1);
   });
 
+  it("shows Ready or Not ready on each seated captain's card", async () => {
+    const r = await room('ua', 'A');
+    await r.setReady(true);
+    const { root } = view(r);
+    const badge = (t: string) => root.querySelector(`.seat-card.team-${t} .seat-top .seat-badge`);
+
+    expect([badge('A')?.textContent, badge('B')?.textContent, !!badge('A')?.querySelector('svg.glyph'), !!badge('B')?.querySelector('svg')])
+      .toEqual(['Ready', 'Not ready', true, false]);
+  });
+
+  it('shows only the name on a ready seat', async () => {
+    const r = await room('ua', 'A');
+    await r.setReady(true);
+    const { root } = view(r);
+
+    expect([...root.querySelectorAll('.seat-status')].map((p) => p.textContent)).toEqual(['Team A', 'Team B']);
+  });
+
+  it('shows no badge on an open seat', async () => {
+    const r = await room('ua', 'A');
+    await r.leave();
+    const { root } = view(r);
+
+    expect([!!root.querySelector('.seat.open'), root.querySelector('.seat.open .seat-badge')]).toEqual([true, null]);
+  });
+
   it('flags the selected item as pressed', async () => {
     const { a } = await started();
     const { root, dispose } = view(a);
