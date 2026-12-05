@@ -57,6 +57,7 @@ export function timeline(preset: Preset, state?: TimelineState, viewer: Team | n
     const pauseChip = h('li', { className: `tl pause ${pauseStatus}`, title: `${text} before turn ${i + 1}`, ...(active ? { ariaCurrent: 'step' } : {}) },
       h('span', { className: 'tl-head' }, h('i', { textContent: 'PAUSE' })),
       h('span', { className: 'tl-body', textContent: text }));
+    pauseChip.dataset.short = ready ? 'ready' : `${pause}s`;
     return [pauseChip, chip];
   });
   return h('ol', { className: 'timeline', ariaLabel: 'Pick and ban order' }, ...chips);

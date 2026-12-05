@@ -2,9 +2,10 @@ import { aiPanel } from './ai-panel';
 import { btn, h } from './dom';
 import { glyph } from './glyph';
 import type { Preset } from './model';
-import { splitName, stepLines, summary, timerSummary, totals } from './preset-info';
+import { splitName, summary, timerSummary, totals } from './preset-info';
 import { loadDrafts, type RecentDraft } from './recent';
 import { roomLink } from './route';
+import { timeline } from './timeline';
 
 export interface PresetEntry {
   id: string;
@@ -65,8 +66,8 @@ export function mountLauncher(root: HTMLElement, d: LauncherDeps) {
         h('button', { type: 'button', className: 'ghost', onclick: editCopy }, glyph('copy'), 'Edit copy'),
         h('button', { type: 'button', className: 'primary-action', disabled: creating, onclick: () => void createRoom() }, glyph('play'), 'Start draft')),
       status,
-      h('details', { className: 'draft-details' }, h('summary', { textContent: `Draft order · ${selected.preset.steps.length} steps` }),
-        h('ol', { className: 'preview-steps' }, ...stepLines(selected.preset).map((l, i) => h('li', { className: l.team ? `team-${l.team} action-${selected.preset.steps[i].action}` : 'pause', textContent: l.text })))),
+      h('p', { className: 'draft-order-label', textContent: 'Draft order' }),
+      timeline(selected.preset),
     );
   };
   const choose = (id: string, reveal = false) => {
