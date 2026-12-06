@@ -105,11 +105,13 @@ function confirmStatus(s: DraftState, viewer: Team) {
 
 const leaveButton = (s: DraftState, room: RoomPort) => (heldByFlip(s, room.uid) ? [] : [btn('Leave', () => void room.leave(), { className: 'secondary' })]);
 
-/** A captain who joined before sides are settled: their name, plus Leave for themselves. */
+/** A captain who joined before sides are settled: their name and that they have no side yet, plus Leave for themselves. */
 function captainCard(s: DraftState, uid: string, room: RoomPort) {
   const mine = uid === room.uid;
   return h('div', { className: 'seat captain-card joined' },
-    h('h3', { textContent: `${captainName(s, uid)}${mine ? ' (you)' : ''}` }),
+    h('div', { className: 'seat-top' },
+      h('h3', { textContent: `${captainName(s, uid)}${mine ? ' (you)' : ''}` }),
+      h('span', { className: 'seat-badge', textContent: 'No side yet' })),
     h('div', { className: 'actions' }, ...(mine ? leaveButton(s, room) : [])));
 }
 

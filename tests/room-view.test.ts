@@ -416,6 +416,12 @@ describe('joining the lobby', () => {
     expect([visitor.isCaptain, visitor.role, root.querySelector('.captain-card')!.textContent]).toEqual([true, 'spec', expect.stringContaining('Ada (you)')]);
   });
 
+  it("shows No side yet on each captain's card until sides are settled", async () => {
+    const { root } = await setup(['Alice', 'Bob']);
+
+    expect([...root.querySelectorAll('.captain-card .seat-top .seat-badge')].map((b) => b.textContent)).toEqual(['No side yet', 'No side yet']);
+  });
+
   it('offers only Watch once two captains have joined', async () => {
     const { root } = await setup(['Alice', 'Bob']);
 
