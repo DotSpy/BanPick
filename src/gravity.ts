@@ -1,4 +1,5 @@
-import { btn, h } from './dom';
+import { h } from './dom';
+import { glyph, type GlyphName } from './glyph';
 
 export type GravityMode = 'normal' | 'gravity' | 'zero';
 export interface Rect { x: number; y: number; width: number; height: number }
@@ -92,17 +93,17 @@ export function gravity({
   };
 }
 
-const LABELS: [GravityMode, string][] = [['normal', 'Normal'], ['gravity', 'Gravity'], ['zero', 'Zero-G']];
+const BUTTONS: [GravityMode, string, GlyphName][] = [['normal', 'Normal', 'anchor'], ['gravity', 'Gravity', 'apple'], ['zero', 'Zero-G', 'rocket']];
 
-/** The Settings switch: Normal / Gravity / Zero-G. Not saved, so every page load starts in Normal. */
+/** The Settings buttons: anchor (Normal), apple (Gravity), rocket (Zero-G). Not saved, so every page load starts in Normal. */
 export function gravityControl(g: Gravity): HTMLElement {
-  const render = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(LABELS[i][0] === g.mode)));
-  const buttons = LABELS.map(([m, label]) => btn(label, async () => {
+  const render = () => buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(BUTTONS[i][0] === g.mode)));
+  const buttons = BUTTONS.map(([m, label, icon]) => h('button', { type: 'button', ariaLabel: label, title: label, onclick: async () => {
     const pending = g.set(m);
     render();
     await pending;
     render();
-  }));
+  } }, glyph(icon)));
   render();
-  return h('div', { className: 'gravity-control', role: 'group', ariaLabel: 'Gravity' }, ...buttons);
+  return h('div', { className: 'gravity-control', role: 'group', ariaLabel: 'Page physics' }, ...buttons);
 }

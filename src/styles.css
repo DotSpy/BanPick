@@ -338,14 +338,19 @@ textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 40%,
 @media (max-width: 52rem) { .ai-steps { grid-template-columns: minmax(0, 1fr); } }
 .ai-panel label { display: grid; gap: var(--s-1); }
 .brief-kind { display: inline-flex; margin-top: var(--s-2); }
-.gravity-control { display: flex; }
-.settings-panel .gravity-control button { flex: 1; padding: var(--s-1) var(--s-2); font-size: var(--fs-sm); }
+.settings-panel .gravity-control { display: flex; justify-content: space-between; }
+.settings-panel .gravity-control button { display: grid; place-items: center; width: 52px; height: 52px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-2); color: var(--muted); }
+.settings-panel .gravity-control button:hover:not([aria-pressed='true']) { color: var(--text); border-color: var(--primary); }
+.settings-panel .gravity-control button[aria-pressed='true'] { background: var(--info-bg); color: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
+.settings-panel .gravity-control button:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.settings-panel .gravity-control .glyph { width: 22px; height: 22px; }
+@media (forced-colors: active) { .settings-panel .gravity-control button[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: 2px; } }
 /* A joined segmented switch: the AI brief kind and the first draft filter row */
-.brief-kind, .faction-tabs.switch, .gravity-control { padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
-#app .brief-kind button, .settings-panel .gravity-control button { margin: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
-#app .brief-kind button:not([aria-pressed='true']):hover:not(:disabled), .settings-panel .gravity-control button:not([aria-pressed='true']):hover:not(:disabled) { background: transparent; color: var(--text); }
-#app .brief-kind button[aria-pressed='true'], .settings-panel .gravity-control button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--primary); }
-@media (forced-colors: active) { #app .brief-kind button[aria-pressed='true'], .settings-panel .gravity-control button[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: -2px; } #app .brief-kind button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; } }
+.brief-kind, .faction-tabs.switch { padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
+#app .brief-kind button { margin: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
+#app .brief-kind button:not([aria-pressed='true']):hover:not(:disabled) { background: transparent; color: var(--text); }
+#app .brief-kind button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--primary); }
+@media (forced-colors: active) { #app .brief-kind button[aria-pressed='true'], #app .faction-tabs.switch button.tab[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: -2px; } #app .brief-kind button:focus-visible { outline: 3px solid Highlight; outline-offset: 2px; } }
 .ai-panel textarea { width: 100%; }
 .json-error { color: var(--danger); font-weight: 600; }
 .json-error:empty { display: none; }

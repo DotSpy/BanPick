@@ -173,11 +173,19 @@ describe('gravity mode', () => {
 describe('gravityControl', () => {
   const pressed = (el: HTMLElement) => [...el.querySelectorAll('button')].map((b) => b.getAttribute('aria-pressed'));
 
-  it('shows Normal, Gravity and Zero-G with Normal pressed', () => {
+  it('shows anchor, apple and rocket buttons named Normal, Gravity and Zero-G', () => {
     const el = gravityControl(gravity({ app: appWith(), load: fakeEngine().load }));
+    const buttons = [...el.querySelectorAll('button')];
 
-    expect([el.getAttribute('role'), el.getAttribute('aria-label'), [...el.querySelectorAll('button')].map((b) => b.textContent), pressed(el)])
-      .toEqual(['group', 'Gravity', ['Normal', 'Gravity', 'Zero-G'], ['true', 'false', 'false']]);
+    expect([
+      el.getAttribute('role'),
+      el.getAttribute('aria-label'),
+      buttons.map((b) => b.getAttribute('aria-label')),
+      buttons.every((b) => b.title === b.getAttribute('aria-label')),
+      buttons.map((b) => b.querySelectorAll('svg.glyph').length),
+      buttons.map((b) => b.textContent),
+      pressed(el),
+    ]).toEqual(['group', 'Page physics', ['Normal', 'Gravity', 'Zero-G'], true, [1, 1, 1], ['', '', ''], ['true', 'false', 'false']]);
   });
 
   it('presses the mode the controller ends in', async () => {
