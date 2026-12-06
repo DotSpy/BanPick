@@ -22,3 +22,16 @@ test('gravity freezes the page and Normal puts it back', async ({ page }) => {
   const after = (await first.boundingBox())!;
   expect([Math.abs(after.x - before.x) <= 1, Math.abs(after.y - before.y) <= 1]).toEqual([true, true]);
 });
+
+test('in high contrast, focus shows on the pressed button', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/');
+  await page.locator('.settings-toggle').click();
+  const normal = page.getByRole('button', { name: 'Normal', exact: true });
+  await expect(normal).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('button', { name: 'Gravity', exact: true }).focus();
+  await page.keyboard.press('Shift+Tab');
+
+  expect(await normal.evaluate((b) => [b.matches(':focus-visible'), getComputedStyle(b).outlineWidth])).toEqual([true, '3px']);
+});

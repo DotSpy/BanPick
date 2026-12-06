@@ -344,7 +344,7 @@ textarea:focus-visible { outline: 2px solid color-mix(in srgb, var(--focus) 40%,
 .settings-panel .gravity-control button[aria-pressed='true'] { background: var(--info-bg); color: var(--primary); border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary); }
 .settings-panel .gravity-control button:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
 .settings-panel .gravity-control .glyph { width: 22px; height: 22px; }
-@media (forced-colors: active) { .settings-panel .gravity-control button[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: 2px; } }
+@media (forced-colors: active) { .settings-panel .gravity-control button[aria-pressed='true'] { outline: 2px solid CanvasText; outline-offset: 2px; } .settings-panel .gravity-control button[aria-pressed='true']:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; } }
 /* A joined segmented switch: the AI brief kind and the first draft filter row */
 .brief-kind, .faction-tabs.switch { padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
 #app .brief-kind button { margin: 0; border: 0; border-radius: 999px; background: transparent; color: var(--muted); }
