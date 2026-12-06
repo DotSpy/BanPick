@@ -50,6 +50,14 @@ describe('pickBlocks', () => {
     expect(pickBlocks(app, VIEW, (el) => rects[el.textContent!]).map((b) => b.el.textContent)).toEqual(['ok']);
   });
 
+  it('skips a block whose centre is off screen, so it never starts inside a wall', () => {
+    const els = [button('below'), button('above'), button('ok')];
+    const rects: Record<string, Rect> = { below: rect(0, 760, 100, 300), above: rect(0, -250, 100, 300), ok: rect(0, 700, 100, 150) };
+    const app = appWith(...els);
+
+    expect(pickBlocks(app, VIEW, (el) => rects[el.textContent!]).map((b) => b.el.textContent)).toEqual(['ok']);
+  });
+
   it('stops at 150 blocks', () => {
     const app = appWith(...Array.from({ length: 200 }, () => button()));
 
@@ -120,6 +128,19 @@ describe('gravity mode', () => {
     await first;
 
     expect([engine.calls.starts.length, app.hasAttribute('inert'), g.mode]).toEqual([0, false, 'normal']);
+  });
+
+  it('starts only the latest mode when Zero-G is picked while Gravity is loading', async () => {
+    const engine = fakeEngine();
+    const pending = deferred<StartWorld>();
+    const { g } = setup({ load: () => pending.promise });
+
+    const first = g.set('gravity');
+    const second = g.set('zero');
+    pending.resolve(await engine.load());
+    await Promise.all([first, second]);
+
+    expect([engine.calls.starts.map((s) => s.opts.mode), app.hasAttribute('inert'), g.mode]).toEqual([['zero'], true, 'zero']);
   });
 
   it('falls back to Normal when the engine fails to load', async () => {

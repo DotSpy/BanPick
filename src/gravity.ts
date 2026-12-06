@@ -19,7 +19,10 @@ export function pickBlocks(app: HTMLElement, viewport: Size, rectOf: (el: Elemen
     if (blocks.some((b) => b.el.contains(el))) continue;
     const r = rectOf(el);
     const fits = r.width >= 16 && r.height >= 12 && r.width <= viewport.width * 0.9 && r.height <= viewport.height * 0.6;
-    const onScreen = r.x < viewport.width && r.y < viewport.height && r.x + r.width > 0 && r.y + r.height > 0;
+    // By its centre: a body that starts past a wall's middle is pushed out of the viewport for good
+    const cx = r.x + r.width / 2;
+    const cy = r.y + r.height / 2;
+    const onScreen = cx >= 0 && cx <= viewport.width && cy >= 0 && cy <= viewport.height;
     if (fits && onScreen) blocks.push({ el, rect: { x: r.x, y: r.y, width: r.width, height: r.height } });
   }
   return blocks;
