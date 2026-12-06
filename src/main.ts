@@ -7,6 +7,7 @@ import { h } from './dom';
 import { themeToggle } from './theme';
 import { widthControl } from './width';
 import { settingsMenu } from './settings';
+import { gravity, gravityControl } from './gravity';
 import { installIconPreview } from './preview';
 import { authChecked, currentUid, db } from './firebase';
 import { firestorePresetStore } from './persist/firestore';
@@ -19,9 +20,9 @@ import { parseRoute, presetHash, roomHash } from './route';
 import { builtinPresets, presetGroups } from './builtins';
 import type { Preset } from './model';
 
-document.querySelector('.app-header')?.append(settingsMenu(widthControl(), themeToggle()));
-installIconPreview();
 const root = document.getElementById('app')!;
+document.querySelector('.app-header')?.append(settingsMenu(widthControl(), themeToggle(), gravityControl(gravity({ app: root }))));
+installIconPreview();
 const show = (text: string) => root.replaceChildren(h('div', { className: 'error-box' }, h('p', { role: 'alert', textContent: text }), h('a', { className: 'button', href: location.pathname, textContent: 'Back to the builder' })));
 const shortId = () => crypto.randomUUID().slice(0, 8);
 

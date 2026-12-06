@@ -2,7 +2,7 @@ import { Bodies, Body, Composite, Engine } from 'matter-js';
 import type { Block, World, WorldOptions } from './gravity';
 
 const WALL = 200;
-const MAX_STEP_MS = 1000 / 30;
+const MAX_STEP_MS = 1000 / 60;
 
 /** One body per block inside the viewport's walls; each frame moves every block to its body with a CSS transform. */
 export function startWorld(
