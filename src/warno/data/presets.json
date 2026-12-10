@@ -26,10 +26,19 @@
       ]
     },
     {
-      "id": "open-exclusive", "name": "2v2 Open pool - exclusive (one by one)", "random": true, "teamSize": 2, "pool": "2v2", "divisionPick": "exclusive",
+      "id": "wcw-2026", "name": "World Championship of Warno (2026 with images)", "teamSize": 1, "pool": "wcw-2026", "divisionPick": "exclusive",
       "steps": [
-        "A ban map 30", "B ban map 30", "A ban map 30", "B ban map 30", "A pick map 30",
-        "pause ready", "A pick division 45", "B pick division 45", "B pick division 45", "A pick division 45"
+        "A ban map 30", "A ban map 30", "A ban map 30", "pause ready",
+        "B ban map 30", "B ban map 30", "B ban map 30", "B ban map 30", "B ban map 30", "pause ready",
+        "A ban map 30", "A ban map 30", "A ban map 30", "pause ready",
+        "B ban division 30", "B ban division 30", "pause ready", "A ban division 30", "A ban division 30", "pause ready",
+        "A pick map 30", "A pick division 30", "pause ready", "B pick division 30", "pause ready",
+        "A ban division 30", "A ban division 30", "A ban division 30", "A ban division 30", "A ban division 30", "pause ready",
+        "B ban division 30", "B ban division 30", "B ban division 30", "B ban division 30", "B ban division 30", "pause ready",
+        "B pick map 30", "B pick division 30", "pause ready", "A pick division 30", "pause ready",
+        "A ban division 30", "A ban division 30", "A ban division 30", "A ban division 30", "A ban division 30", "pause ready",
+        "B ban division 30", "B ban division 30", "pause ready",
+        "A pick map 30", "pause ready", "A pick division 30 blind", "B pick division 30 blind"
       ]
     },
     {
