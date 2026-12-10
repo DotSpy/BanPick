@@ -9,6 +9,7 @@ import { builtinPresets, warnoPreset } from '../src/warno/preset';
 import { started } from './fixtures';
 
 const preset = (id: string): Preset => builtinPresets.find((p) => p.id === id)!.preset;
+const casual = builtinPresets.filter((p) => p.id !== 'wcw-2026');
 const sideOf = (p: Preset, id: string) => p.pools.divisions.items.find((i) => i.id === id)!.tags!.side;
 const options = (s: DraftState) => availableList(s, currentTurn(s)!);
 
@@ -51,6 +52,10 @@ const afterMaps = (id = '1v1', side = 'nato') => {
 };
 
 describe('built-in presets', () => {
+  it('lists the championship preset between 3v3 and the one 2v2 open pool preset', () => {
+    expect(builtinPresets.map((p) => p.id)).toEqual(['1v1', '2v2', '3v3', 'wcw-2026', 'open-shared', '1v1-bo3', '2v2-bo2-3v3maps']);
+  });
+
   it('offers no 4v4 or 5v5 preset', () => {
     expect(builtinPresets.some((p) => p.id === '4v4')).toBe(false);
     expect(builtinPresets.some((p) => p.id === '5v5')).toBe(false);
@@ -202,15 +207,6 @@ describe('WARNO: shared division pool', () => {
 });
 
 describe('WARNO: exclusive division pool', () => {
-  it('a division picked by one team is taken for the other', () => {
-    const s = started(preset('open-exclusive'));
-    play(s, 5);
-    let first = '';
-    play(s, 1, (opts) => (first = opts[0]));
-
-    expect(options(s)).not.toContain(first);
-  });
-
   it('1v1 Best of 3 does not let the other team pick the same division', () => {
     const s = started(preset('1v1-bo3'));
     play(s, 9); // 7 map turns, 2 division bans
@@ -255,7 +251,7 @@ describe('WARNO: timers and pauses', () => {
     expect([s.pausing, s.confirm]).toEqual([false, null]);
   });
 
-  it.each(builtinPresets.map((p) => p.id))('%s has no timed pause and at most one ready gate', (id) => {
+  it.each(casual.map((p) => p.id))('%s has no timed pause and at most one ready gate', (id) => {
     const pauses = preset(id).steps.filter(isPause);
 
     expect(pauses.every((p) => p.timer === undefined) && pauses.length <= 1).toBe(true);
@@ -365,8 +361,8 @@ describe('built-in side images', () => {
 });
 
 describe('WARNO random steps', () => {
-  it('enables random on every pick and ban step of every built-in preset', () => {
-    const steps = builtinPresets.flatMap((p) => p.preset.steps).filter((s) => s.action !== 'choose' && !isPause(s));
+  it('enables random on every pick and ban step of every casual preset', () => {
+    const steps = casual.flatMap((p) => p.preset.steps).filter((s) => s.action !== 'choose' && !isPause(s));
 
     expect(steps.length).toBeGreaterThan(0);
     expect(steps.every((s) => s.random === true)).toBe(true);
@@ -376,5 +372,46 @@ describe('WARNO random steps', () => {
     const steps = builtinPresets.flatMap((p) => p.preset.steps).filter((s) => s.action === 'choose');
 
     expect(steps.some((s) => s.random)).toBe(false);
+  });
+});
+
+describe('World Championship of Warno 2026', () => {
+  const wcw = () => preset('wcw-2026');
+
+  it('follows the tournament ban and pick order with a ready pause between blocks', () => {
+    const order = wcw().steps.map((s) => (isPause(s) ? 'pause' : `${s.team} ${s.action} ${s.count} ${s.pool}${s.blind ? ' blind' : ''}`));
+
+    expect(order).toEqual([
+      'A ban 3 maps', 'pause', 'B ban 5 maps', 'pause', 'A ban 3 maps', 'pause',
+      'B ban 2 divisions', 'pause', 'A ban 2 divisions', 'pause',
+      'A pick 1 maps', 'A pick 1 divisions', 'pause', 'B pick 1 divisions', 'pause',
+      'A ban 5 divisions', 'pause', 'B ban 5 divisions', 'pause',
+      'B pick 1 maps', 'B pick 1 divisions', 'pause', 'A pick 1 divisions', 'pause',
+      'A ban 5 divisions', 'pause', 'B ban 2 divisions', 'pause',
+      'A pick 1 maps', 'pause', 'A pick 1 divisions blind', 'B pick 1 divisions blind',
+    ]);
+  });
+
+  it('drafts from the 15 tournament maps', () => {
+    expect(wcw().pools.maps.items.map((m) => m.name)).toEqual([
+      'Black Forest', 'Death Row', 'Isura', 'Kreide', 'Mount River', 'Ohmen', 'Schondra', 'Stoneware', 'Surrounded', 'Taler',
+      'Urban Frontline', 'Vertigo', 'Eiche', 'Tropic Storm Map 1', 'Tropic Storm Map 2',
+    ]);
+  });
+
+  it('has no sides, exclusive divisions, 30 second turns and no random', () => {
+    const p = wcw();
+    const turns = p.steps.filter((s) => !isPause(s));
+
+    expect([p.tagging, p.pools.divisions.scope]).toEqual([{ assignment: 'none' }, 'exclusive']);
+    expect(turns.every((s) => s.timer === 30 && !s.random && !s.restrict)).toBe(true);
+  });
+
+  it('plays to the end without running out of maps or divisions', () => {
+    const s = started(wcw());
+
+    playOut(s);
+
+    expect([s.phase, s.history.length, verifyState(s)]).toEqual(['done', 41, null]);
   });
 });

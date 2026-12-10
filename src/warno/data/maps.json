@@ -85,7 +85,14 @@
     { "id": "placeholder-5", "name": "Map 5 (placeholder)" },
     { "id": "placeholder-6", "name": "Map 6 (placeholder)" },
     { "id": "placeholder-7", "name": "Map 7 (placeholder)" },
-    { "id": "placeholder-8", "name": "Map 8 (placeholder)" }
+    { "id": "placeholder-8", "name": "Map 8 (placeholder)" },
+    { "id": "tropic-storm-1", "name": "Tropic Storm Map 1" },
+    { "id": "tropic-storm-2", "name": "Tropic Storm Map 2" }
   ],
-  "pools": {}
+  "pools": {
+    "wcw-2026": [
+      "1v1-black-forest", "1v1-death-row", "1v1-isura", "1v1-kreide", "1v1-mount-river", "1v1-ohmen", "1v1-schondra", "1v1-stoneware",
+      "1v1-sourrounded", "1v1-taler", "1v1-urban-frontilnes", "1v1-vertigo", "eiche", "tropic-storm-1", "tropic-storm-2"
+    ]
+  }
 }
