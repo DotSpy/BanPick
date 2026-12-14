@@ -24,9 +24,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+          cache: npm
       - run: npm run sync:warno
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      # New entries must pass the preset schema before they reach master; a failure here commits nothing.
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
       - name: Commit and deploy
         env:
           GH_TOKEN: ${{ github.token }}

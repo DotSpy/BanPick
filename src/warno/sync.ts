@@ -52,20 +52,28 @@ function insertEntry(text: string, key: string, entry: MapEntry | DivisionEntry)
 
 /** Adds every icon in `paths` that the bundled files do not list yet; existing entries are never changed or removed. */
 export function syncTexts(paths: string[], texts: { divisions: string; maps: string }) {
-  const known = new Set<string>([
-    ...JSON.parse(texts.divisions).divisions.map((d: { icon: string }) => d.icon),
-    ...JSON.parse(texts.maps).maps.flatMap((m: { icon?: string }) => (m.icon ? [m.icon] : [])),
-  ]);
+  const entries: { id: string; icon?: string }[] = [...JSON.parse(texts.divisions).divisions, ...JSON.parse(texts.maps).maps];
+  const known = new Set(entries.map((e) => e.icon));
+  const ids = new Set(entries.map((e) => e.id));
+  // A renamed icon arrives as a new path whose derived id may already belong to the old entry.
+  const freshId = (id: string) => {
+    let n = 2;
+    while (ids.has(`${id}-${n}`)) n++;
+    return ids.has(id) ? `${id}-${n}` : id;
+  };
   let { divisions, maps } = texts;
   const added: string[] = [];
   for (const path of [...paths].sort()) {
     if (known.has(path)) continue;
     const division = divisionEntry(path);
     const map = division ? undefined : mapEntry(path);
+    const entry = division ?? map;
+    if (!entry) continue;
+    entry.id = freshId(entry.id);
+    ids.add(entry.id);
     if (division) divisions = insertEntry(divisions, 'divisions', division);
     if (map) maps = insertEntry(maps, 'maps', map);
-    const entry = division ?? map;
-    if (entry) added.push(entry.id);
+    added.push(entry.id);
   }
   return { divisions, maps, added };
 }

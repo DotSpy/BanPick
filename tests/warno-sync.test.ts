@@ -41,6 +41,14 @@ describe('syncTexts', () => {
     expect(out.added).toEqual(['4v4-big-one', 'pact-xx-a-b']);
   });
 
+  it('gives a renamed icon a fresh id when its derived id is taken', () => {
+    const out = syncTexts([...bundledPaths, '1v1/airport-duel.png'], texts);
+
+    const airports = JSON.parse(out.maps).maps.filter((m: { icon?: string }) => m.icon?.startsWith('1v1/airport'));
+    expect(airports.map((m: { id: string }) => m.id)).toEqual(['1v1-airport', '1v1-airport-2']);
+    expect(out.added).toEqual(['1v1-airport-2']);
+  });
+
   it('does not add an icon that is already bundled under a hand-picked id', () => {
     expect(syncTexts(['divisions/nato/bel/16de-pantserdivision.png'], texts).added).toEqual([]);
   });

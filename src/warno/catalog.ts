@@ -16,7 +16,6 @@ export interface WarnoCatalog {
   sides: Record<string, string>;
 }
 
-
 const bundledMaps = new Map(mapsJson.maps.flatMap((m) => ('icon' in m && m.icon ? [[m.icon, m] as const] : [])));
 const bundledDivisions = new Map(divisionsJson.divisions.map((d) => [d.icon, d]));
 
