@@ -1,0 +1,43 @@
+name: Sync WARNO icons
+
+# warno-icons sends `warno-icons-updated` when its icons change; it can also be run by hand from the Actions tab.
+on:
+  repository_dispatch:
+    types: [warno-icons-updated]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-warno
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run sync:warno
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit and deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain src/warno/data)" ]; then
+            echo "No new icons."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(warno): sync icons from warno-icons" -- src/warno/data
+          git push origin HEAD:master
+          # A push made with the workflow token does not start other workflows, so start the deploy explicitly.
+          gh workflow run pages.yml --ref master
