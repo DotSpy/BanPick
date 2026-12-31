@@ -394,9 +394,20 @@ describe('World Championship of Warno 2026', () => {
 
   it('drafts from the 15 tournament maps', () => {
     expect(wcw().pools.maps.items.map((m) => m.name)).toEqual([
-      'Black Forest', 'Death Row', 'Isura', 'Kreide', 'Mount River', 'Ohmen', 'Schondra', 'Stoneware', 'Surrounded', 'Taler',
-      'Urban Frontline', 'Vertigo', 'Eiche', 'Tropic Storm Map 1', 'Tropic Storm Map 2',
+      'Black Forest', 'Death Row', 'Del Sur', 'Isura', 'Kreide', 'Mount River', 'Ohmen', 'Represa', 'Schondra', 'Stoneware', 'Surrounded', 'Taler',
+      'Urban Frontline', 'Vertigo', 'Eiche',
     ]);
+  });
+
+  it('shows an image for every map', () => {
+    expect(wcw().pools.maps.items.filter((m) => !m.image).map((m) => m.name)).toEqual([]);
+  });
+
+  it('lists the divisions of one nation next to each other', () => {
+    const nations = wcw().pools.divisions.items.map((d) => d.tags!.nation);
+    const groups = nations.filter((n, i) => n !== nations[i - 1]);
+
+    expect(groups).toEqual([...new Set(nations)]);
   });
 
   it('has no sides, exclusive divisions, 30 second turns and no random', () => {
