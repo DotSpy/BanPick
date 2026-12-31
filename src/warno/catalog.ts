@@ -1,6 +1,7 @@
 import divisionsJson from './data/divisions.json';
 import mapsJson from './data/maps.json';
 import { iconUrl, SIDES } from './preset';
+import { divisionEntry, mapEntry, SIDE_PATH } from './sync';
 
 const TREE_URL = 'https://api.github.com/repos/DotSpy/warno-icons/git/trees/master?recursive=1';
 const TIMEOUT_MS = 10_000;
@@ -15,15 +16,8 @@ export interface WarnoCatalog {
   sides: Record<string, string>;
 }
 
-const slugOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.png$/i, '');
-const titleCase = (slug: string) => slug.split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
-
 const bundledMaps = new Map(mapsJson.maps.flatMap((m) => ('icon' in m && m.icon ? [[m.icon, m] as const] : [])));
 const bundledDivisions = new Map(divisionsJson.divisions.map((d) => [d.icon, d]));
-
-const MAP_PATH = /^(\dv\d)\/[^/]+\.png$/i;
-const DIVISION_PATH = /^divisions\/(nato|pact)\/([^/]+)\/[^/]+\.png$/i;
-const SIDE_PATH = /^sides\/([^/]+)\.png$/i;
 
 /**
  * Builds the catalog from icon paths in the warno-icons repo. Bundled names and ids win where a path matches,
@@ -32,22 +26,19 @@ const SIDE_PATH = /^sides\/([^/]+)\.png$/i;
 export function catalogFromPaths(paths: string[], source: WarnoCatalog['source'] = 'github'): WarnoCatalog {
   const catalog: WarnoCatalog = { source, maps: [], divisions: [], sides: {} };
   for (const path of [...paths].sort()) {
-    const map = MAP_PATH.exec(path);
-    const division = DIVISION_PATH.exec(path);
+    const map = mapEntry(path);
+    const division = divisionEntry(path);
     const side = SIDE_PATH.exec(path);
     if (map) {
-      const mode = map[1].toLowerCase();
       const known = bundledMaps.get(path);
-      const slug = slugOf(path).replace(/-(duel|\dv\d)$/i, '');
-      catalog.maps.push({ id: known?.id ?? `${mode}-${slug}`, name: known?.name ?? titleCase(slug), mode, image: iconUrl(path) });
+      catalog.maps.push({ id: known?.id ?? map.id, name: known?.name ?? map.name, mode: path.split('/')[0].toLowerCase(), image: iconUrl(path) });
     } else if (division) {
-      const [, s, nation] = division;
       const known = bundledDivisions.get(path);
       catalog.divisions.push({
-        id: known?.id ?? `${s}-${nation}-${slugOf(path)}`.toLowerCase(),
-        name: known?.name ?? titleCase(slugOf(path)),
-        side: s.toLowerCase(),
-        nation: known?.nation ?? nation.toUpperCase(),
+        id: known?.id ?? division.id,
+        name: known?.name ?? division.name,
+        side: division.side,
+        nation: known?.nation ?? division.nation,
         image: iconUrl(path),
       });
     } else if (side) {

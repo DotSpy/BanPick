@@ -135,3 +135,13 @@ npm run dev:vite  # Vite only, no Firebase (uses .env.local if present)
 5. In the Firebase console, **Firestore > Time-to-live**: create a policy for collection group `drafts` on field `expireAt` (or `gcloud firestore fields ttls update expireAt --collection-group=drafts --enable-ttl --project <id>`). Each draft gets `expireAt` 3 months after it is created, and Firestore deletes it after that time, usually within a day or two. Its room link then opens a new empty lobby. Drafts created before `expireAt` existed have no such field and are kept. Deploy the site before the rules (`firebase deploy --only firestore:rules`): the new rules refuse drafts created without `expireAt`, which an older page would still send.
 
 The build sets `BASE_PATH=/BanPick/` (see `vite.config.ts`) so assets load under the project path; routing uses the URL hash, so no 404 fallback is needed. Serving from a custom domain means setting `BASE_PATH` to `/` in the workflow.
+
+## Keeping WARNO maps and divisions current
+
+The built-in WARNO presets read `src/warno/data/divisions.json` and `maps.json`. When an icon is added to [DotSpy/warno-icons](https://github.com/DotSpy/warno-icons), its `notify-banpick.yml` workflow sends a `warno-icons-updated` event here. `.github/workflows/sync-warno.yml` then runs `npm run sync:warno`, commits any new entries to `master` and starts the deploy. New entries take their id and name from the file name (`26th-infantry-division.png` becomes "26th Infantry Division"); edit the name in the JSON if it needs accents or other wording, and later syncs keep it. Existing entries are never changed or removed. The sync can also be run by hand from the Actions tab, or locally with `npm run sync:warno` (Node 24+).
+
+One-time setup:
+
+1. On GitHub, **Settings > Developer settings > Personal access tokens > Fine-grained tokens**: create a token with access to `DotSpy/BanPick` only and **Contents: Read and write**.
+2. In warno-icons, **Settings > Secrets and variables > Actions > Secrets**: add it as `BANPICK_DISPATCH_TOKEN`.
+3. If `master` here is protected, allow GitHub Actions to push to it, or the sync's commit is refused.
